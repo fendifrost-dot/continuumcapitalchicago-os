@@ -5,6 +5,7 @@ import { sandboxKeyModes } from "../_shared/credit-mail-keys.ts";
 import { QuoteError, sandboxRefusal } from "../_shared/credit-mail-policy.ts";
 import { publishPreparedMailing } from "../_shared/publish-mailing.ts";
 import { createSandboxStripeClient } from "../_shared/stripe-credit.ts";
+import { logStripeError, publicStripeCode } from "../_shared/stripe-error.ts";
 
 Deno.serve(async (req) => {
   const cors = handleCors(req);
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
           currency: "usd",
           payment_method: "pm_card_visa",
           confirm: true,
-          payment_method_types: ["card"],
+          allowed_payment_method_types: ["card"],
           metadata: {
             client_id: clientId,
             mailing_id: mailing.id,
@@ -94,9 +95,8 @@ Deno.serve(async (req) => {
       }
       return jsonResponse({ error: "The test card did not succeed." }, 402);
     } catch (error) {
-      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
-      const type = typeof error === "object" && error && "type" in error ? String(error.type) : "";
-      console.error("sandbox payment failed", code || type || "card_error");
+      const details = logStripeError("sandbox payment failed", error);
+      const code = publicStripeCode(details);
       await admin
         .from("credit_mailings")
         .update({ status: "payment_failed", customer_sentence: "" })
@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
         is_test: true,
         detail: `${audit.who}. The sandbox card did not succeed. Lob was not called.`,
       });
-      return jsonResponse({ error: "The sandbox payment could not start." }, 502);
+      return jsonResponse({ error: "The sandbox payment could not start.", code }, 502);
     }
   } catch (error) {
     if (error instanceof QuoteError) return jsonResponse({ error: error.message }, 400);

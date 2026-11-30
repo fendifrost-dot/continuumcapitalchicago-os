@@ -2,6 +2,7 @@ import { createServiceClient, requireUser } from "../_shared/client.ts";
 import { jsonResponse, handleCors } from "../_shared/cors.ts";
 import { returnAddressIssue } from "../_shared/credit-mail-policy.ts";
 import { createStripeClient } from "../_shared/stripe-credit.ts";
+import { logStripeError, publicStripeCode } from "../_shared/stripe-error.ts";
 
 Deno.serve(async (req) => {
   const cors = handleCors(req);
@@ -107,12 +108,15 @@ Deno.serve(async (req) => {
     }
     return jsonResponse({ needs_card: true });
   } catch (error) {
-    const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
-    const type = typeof error === "object" && error && "type" in error ? String(error.type) : "";
-    console.error("certified mailing charge failed", code || type || "card_error");
+    const details = logStripeError("certified mailing charge failed", error);
+    const code = details.code;
+    const type = details.type;
     if (code === "authentication_required") return jsonResponse({ needs_card: true });
     if (type !== "StripeCardError" && code !== "card_declined") {
-      return jsonResponse({ error: "Payment could not start" }, 502);
+      return jsonResponse(
+        { error: "Payment could not start", code: publicStripeCode(details) },
+        502,
+      );
     }
     await admin
       .from("credit_mailings")

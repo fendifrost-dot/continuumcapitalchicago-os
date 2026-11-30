@@ -15,6 +15,7 @@ import {
 } from "../_shared/credit-mail-policy.ts";
 import { lobConfigured, submitCertifiedLetter } from "../_shared/lob.ts";
 import { createWebhookStripeClient, webhookSecret } from "../_shared/stripe-credit.ts";
+import { logStripeError } from "../_shared/stripe-error.ts";
 
 Deno.serve(async (req) => {
   const cors = handleCors(req);
@@ -62,11 +63,7 @@ Deno.serve(async (req) => {
     });
     return jsonResponse({ ok: true });
   } catch (error) {
-    console.error(
-      "credit webhook failed",
-      event.type,
-      error instanceof Error ? error.name : "error",
-    );
+    logStripeError(`credit webhook failed ${event.type}`, error);
     return jsonResponse({ error: "Webhook failed" }, 500);
   }
 });
