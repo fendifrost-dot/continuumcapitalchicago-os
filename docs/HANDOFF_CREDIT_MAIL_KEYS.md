@@ -33,6 +33,7 @@ The last migration creates the private `credit-mail-packets` bucket (PDF, JPEG, 
 Redeploy these edge functions after the migration. Publish does not redeploy them.
 
 - `credit-prepare-mailing`
+- `credit-attach-packet`
 - `credit-test-mailing`
 - `credit-save-card`
 - `credit-charge-mailing`

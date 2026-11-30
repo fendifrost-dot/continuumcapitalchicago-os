@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -54,16 +54,23 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
   const [receipt, setReceipt] = useState("");
   const [letterHtml, setLetterHtml] = useState("");
   const [packetFile, setPacketFile] = useState<File | null>(null);
+  const [packetPages, setPacketPages] = useState<number | null>(null);
+  const [readingPacket, setReadingPacket] = useState(false);
+  const [storedPdfId, setStoredPdfId] = useState("");
   const [enclosureFiles, setEnclosureFiles] = useState<File[]>([]);
-  const [fileKey, setFileKey] = useState(0);
   const [publishing, setPublishing] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [addressDirty, setAddressDirty] = useState(false);
+  const packetInputRef = useRef<HTMLInputElement>(null);
+  const enclosureInputRef = useRef<HTMLInputElement>(null);
+  const publicationReady = useRef(false);
   const { data: returnClient } = useClientReturnAddress(clientId);
 
   const { data: publication } = useQuery({
     queryKey: ["staff-credit-file", clientId],
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("credit_file_publications")
@@ -77,6 +84,8 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
 
   const { data: audit } = useQuery({
     queryKey: ["staff-credit-audit", clientId],
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("credit_mail_audit")
@@ -89,19 +98,42 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
     },
   });
 
+  const { data: storedPdfs } = useQuery({
+    queryKey: ["client-packet-documents", clientId],
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("documents")
+        .select("id, file_name, file_path, mime_type")
+        .eq("client_id", clientId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).filter((doc) => {
+        const name = doc.file_name.toLowerCase();
+        return doc.mime_type === "application/pdf" || name.endsWith(".pdf");
+      });
+    },
+  });
+
   useEffect(() => {
-    if (!publication) return;
+    if (!publication || publicationReady.current) return;
+    publicationReady.current = true;
     setSentence((current) => current || publication.status_sentence || "");
     setNextDate((current) => current || publication.next_date || "");
-    setWaitingOn(publication.waiting_on || "bureau");
+    setWaitingOn((current) =>
+      current === "bureau" ? publication.waiting_on || "bureau" : current,
+    );
     setWaitingName((current) => current || publication.waiting_on_name || "");
     setNeeds((current) => current || publication.needs_from_you || "");
   }, [publication]);
 
   const preview = (() => {
+    const count = packetPages ?? (packetFile || enclosureFiles.length > 0 ? null : Number(pages));
+    if (count == null) return null;
     try {
       return quoteMailing({
-        pages: Number(pages),
+        pages: count,
         postageCents: postage === "" ? undefined : Number(postage),
         certifiedCents: certified === "" ? undefined : Number(certified),
         electronicReceiptCents: receipt === "" ? undefined : Number(receipt),
@@ -124,9 +156,7 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
         status_sentence: line,
         next_date: (nextDate || publication?.next_date || null) as string | null,
         waiting_on: (waitingOn || publication?.waiting_on || "bureau") as
-          | "bureau"
-          | "furnisher"
-          | "you",
+          "bureau" | "furnisher" | "you",
         waiting_on_name: (waitingName || publication?.waiting_on_name || null) as string | null,
         needs_from_you: (needs || null) as string | null,
         published_by: user?.id ?? null,
@@ -250,9 +280,7 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
         : "The client can pay this letter. Nothing has been printed.",
     );
     setLetterHtml("");
-    setPacketFile(null);
-    setEnclosureFiles([]);
-    setFileKey((current) => current + 1);
+    clearMailFiles();
     await queryClient.invalidateQueries({ queryKey: ["staff-credit-audit", clientId] });
   };
 
@@ -278,10 +306,76 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
         : "Sandbox payment started. Check the mail audit.",
     );
     setLetterHtml("");
-    setPacketFile(null);
-    setEnclosureFiles([]);
-    setFileKey((current) => current + 1);
+    clearMailFiles();
     await queryClient.invalidateQueries({ queryKey: ["staff-credit-audit", clientId] });
+  };
+
+  const clearMailFiles = () => {
+    setPacketFile(null);
+    setPacketPages(null);
+    setStoredPdfId("");
+    setEnclosureFiles([]);
+    if (packetInputRef.current) packetInputRef.current.value = "";
+    if (enclosureInputRef.current) enclosureInputRef.current.value = "";
+  };
+
+  const acceptPacket = async (file: File | null, reflectOnInput = false) => {
+    if (!file) {
+      setPacketFile(null);
+      setPacketPages(null);
+      setStoredPdfId("");
+      return;
+    }
+    if (contentTypeFor(file) !== "application/pdf") {
+      toast.error("Upload a PDF.");
+      setStoredPdfId("");
+      if (packetInputRef.current) packetInputRef.current.value = "";
+      return;
+    }
+    if (file.size > PACKET_MAX_BYTES) {
+      toast.error("Each file must be 20 MB or smaller.");
+      setStoredPdfId("");
+      if (packetInputRef.current) packetInputRef.current.value = "";
+      return;
+    }
+    setReadingPacket(true);
+    setPacketPages(null);
+    let accepted = false;
+    try {
+      const { readLetterPacket } =
+        await import("../../supabase/functions/_shared/credit-mail-packet.ts");
+      const { pageCount } = await readLetterPacket(new Uint8Array(await file.arrayBuffer()));
+      setPacketFile(file);
+      setPacketPages(pageCount);
+      setPages(String(pageCount));
+      accepted = true;
+    } catch (error) {
+      setPacketFile(null);
+      setPacketPages(null);
+      setStoredPdfId("");
+      if (packetInputRef.current) packetInputRef.current.value = "";
+      toast.error(error instanceof QuoteError ? error.message : "The PDF could not be read.");
+    } finally {
+      setReadingPacket(false);
+    }
+    if (!accepted || !reflectOnInput) return;
+    try {
+      showFileOnInput(packetInputRef.current, file);
+    } catch {
+      // The selected name is still shown beside the field.
+    }
+  };
+
+  const chooseStoredPdf = async (documentId: string) => {
+    const doc = storedPdfs?.find((item) => item.id === documentId);
+    if (!doc) return;
+    setStoredPdfId(documentId);
+    const { data, error } = await supabase.storage.from("documents").download(doc.file_path);
+    if (error || !data) {
+      toast.error(error?.message ?? "The stored PDF could not be read.");
+      return;
+    }
+    await acceptPacket(new File([data], doc.file_name, { type: "application/pdf" }), true);
   };
 
   return (
@@ -367,7 +461,7 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
             <Field label="Recipient" value={recipientName} onChange={setRecipientName} />
             <Field
               label="Pages"
-              value={pages}
+              value={packetPages ? String(packetPages) : pages}
               onChange={setPages}
               disabled={Boolean(packetFile) || enclosureFiles.length > 0}
             />
@@ -395,30 +489,79 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
               disabled={Boolean(packetFile)}
             />
           </div>
-          <div className="space-y-1.5">
-            <Label>Packet PDF</Label>
-            <Input
-              key={`packet-${fileKey}`}
+          <div
+            className="space-y-1.5"
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const file = event.dataTransfer.files?.[0] ?? null;
+              void acceptPacket(file, true);
+            }}
+          >
+            <Label htmlFor="credit-packet-pdf">Packet PDF</Label>
+            <input
+              id="credit-packet-pdf"
+              name="packet_pdf"
+              ref={packetInputRef}
               type="file"
               accept="application/pdf,.pdf"
-              onChange={(event) => setPacketFile(event.target.files?.[0] ?? null)}
+              className={mailFileClass}
+              onChange={(event) => {
+                void acceptPacket(event.target.files?.[0] ?? null);
+              }}
             />
             <p className="text-xs text-muted-foreground">
-              One black-and-white US Letter PDF, up to 6 pages. Leave the top{" "}
+              One black-and-white US Letter PDF, up to 6 pages. Choose the file, drop it here, or
+              pick a PDF already stored on this client. Leave the top{" "}
               {FIRST_PAGE_ADDRESS_BLANK_INCHES} inches of the first page blank so the window can
               show the recipient and the client's return address. Later pages are enclosures such as
               ID and proof of address. Page count and postage come from the PDF.
+              {readingPacket ? " Reading the PDF…" : ""}
               {packetFile ? ` Selected ${packetFile.name}.` : ""}
             </p>
+            {storedPdfs?.length ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="credit-packet-document">PDF already on this client</Label>
+                <Select
+                  key={storedPdfId || "none"}
+                  defaultValue={storedPdfId || undefined}
+                  onValueChange={(value) => {
+                    void chooseStoredPdf(value);
+                  }}
+                >
+                  <SelectTrigger id="credit-packet-document">
+                    <SelectValue placeholder="Choose a stored PDF" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {storedPdfs.map((doc) => (
+                      <SelectItem key={doc.id} value={doc.id}>
+                        {doc.file_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No PDFs are stored on this client yet. Upload one on the Documents tab to choose it
+                here without the file picker.
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
-            <Label>Or letter text plus enclosure files</Label>
-            <Input
-              key={`enclosures-${fileKey}`}
+            <Label htmlFor="credit-packet-enclosures">Or letter text plus enclosure files</Label>
+            <input
+              id="credit-packet-enclosures"
+              name="enclosures"
+              ref={enclosureInputRef}
               type="file"
               accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
               multiple
               disabled={Boolean(packetFile)}
+              className={mailFileClass}
               onChange={(event) => setEnclosureFiles(Array.from(event.target.files ?? []))}
             />
             <p className="text-xs text-muted-foreground">
@@ -436,30 +579,39 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
               onto the letter.
             </p>
           )}
-          {packetFile || enclosureFiles.length > 0 ? (
+          {packetFile && !packetPages ? (
             <p className="text-xs text-muted-foreground">
-              Postage uses the PDF page count, at the published per-page rate, once this is saved.
+              {readingPacket
+                ? "Reading the PDF to count pages."
+                : "Postage uses the PDF page count once the file can be read."}
             </p>
-          ) : (
-            preview && (
-              <MailingPrice
-                quote={{
-                  ...preview,
-                  page_count: preview.pageCount,
-                  postage_cents: preview.postageCents,
-                  certified_cents: preview.certifiedCents,
-                  electronic_receipt_cents: preview.electronicReceiptCents,
-                  handling_fee_cents: preview.handlingFeeCents,
-                  total_cents: preview.totalCents,
-                }}
-              />
-            )
+          ) : null}
+          {enclosureFiles.length > 0 && !packetFile ? (
+            <p className="text-xs text-muted-foreground">
+              Postage uses the rendered page count, at the published per-page rate, once this is
+              saved.
+            </p>
+          ) : null}
+          {preview && (
+            <MailingPrice
+              quote={{
+                ...preview,
+                page_count: preview.pageCount,
+                postage_cents: preview.postageCents,
+                certified_cents: preview.certifiedCents,
+                electronic_receipt_cents: preview.electronicReceiptCents,
+                handling_fee_cents: preview.handlingFeeCents,
+                total_cents: preview.totalCents,
+              }}
+            />
           )}
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               onClick={readyToMail}
-              disabled={preparing || testing || addressDirty || Boolean(addressIssue)}
+              disabled={
+                preparing || testing || readingPacket || addressDirty || Boolean(addressIssue)
+              }
             >
               {preparing ? "Saving…" : "Ready to mail"}
             </Button>
@@ -476,7 +628,9 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
               size="sm"
               variant="outline"
               onClick={sendSandbox}
-              disabled={preparing || testing || addressDirty || Boolean(addressIssue)}
+              disabled={
+                preparing || testing || readingPacket || addressDirty || Boolean(addressIssue)
+              }
             >
               {testing ? "Sending test…" : "Send test (sandbox)"}
             </Button>
@@ -532,6 +686,16 @@ function Field({
       />
     </div>
   );
+}
+
+const mailFileClass =
+  "block w-full cursor-pointer rounded-md border border-input bg-transparent px-3 py-2 text-sm text-foreground file:mr-3 file:inline-flex file:h-7 file:cursor-pointer file:appearance-none file:items-center file:rounded-md file:border file:border-input file:bg-secondary file:px-3 file:text-sm file:font-medium file:text-secondary-foreground";
+
+function showFileOnInput(input: HTMLInputElement | null, file: File) {
+  if (!input) return;
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  input.files = transfer.files;
 }
 
 async function stageMailFile(clientId: string, file: File): Promise<string> {

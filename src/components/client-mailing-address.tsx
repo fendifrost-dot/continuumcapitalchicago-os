@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -16,6 +16,8 @@ export function clientReturnQueryKey(clientId: string) {
 export function useClientReturnAddress(clientId: string) {
   return useQuery({
     queryKey: clientReturnQueryKey(clientId),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("clients")
@@ -45,6 +47,8 @@ export function ClientMailingAddress({
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [zip, setZip] = useState("");
+  const onDirtyRef = useRef(onDirtyChange);
+  onDirtyRef.current = onDirtyChange;
 
   useEffect(() => {
     if (!data || hydrated) return;
@@ -57,10 +61,11 @@ export function ClientMailingAddress({
     setHydrated(true);
   }, [data, hydrated]);
 
+  const savedName = data?.name ?? "";
   const dirty =
     hydrated &&
     !!data &&
-    (name.trim() !== data.name.trim() ||
+    (name.trim() !== savedName.trim() ||
       line1.trim() !== (data.mailing_line1 ?? "") ||
       line2.trim() !== (data.mailing_line2 ?? "") ||
       city.trim() !== (data.mailing_city ?? "") ||
@@ -68,8 +73,8 @@ export function ClientMailingAddress({
       zip.trim() !== (data.mailing_zip ?? "").trim());
 
   useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
+    onDirtyRef.current?.(dirty);
+  }, [dirty]);
 
   const save = async () => {
     const next = {
