@@ -7,6 +7,12 @@ import test from "node:test";
 
 import { PDFDocument } from "pdf-lib";
 
+import {
+  assertDocumentObjectPath,
+  decodePacketBase64,
+  packetStagingPath,
+  planAttachPacket,
+} from "./attach-packet.ts";
 import { contentTop, readLetterPacket, renderLetterPacket } from "./credit-mail-packet.ts";
 import {
   CUSTOMER_MAILING_COLUMNS,
@@ -336,6 +342,14 @@ test("customer pages do not query the staff ledger or hold a guardian key", () =
   const staff = readFileSync(join(root, "components/credit-file-staff.tsx"), "utf8");
   assert.equal(staff.includes("Send test (sandbox)"), true);
   assert.equal(staff.includes("credit-test-mailing"), true);
+  assert.equal(staff.includes('id="credit-packet-pdf"'), true);
+  assert.equal(staff.includes('htmlFor="credit-packet-pdf"'), true);
+  assert.equal(staff.includes("credit-packet-document"), true);
+  assert.equal(staff.includes("readLetterPacket"), true);
+  assert.equal(staff.includes("packet-${fileKey}"), false);
+  assert.equal(staff.includes("refetchOnWindowFocus: false"), true);
+  assert.equal(staff.includes('type="file"'), true);
+  assert.equal(/<Input\b[^>]*type="file"/.test(staff), false);
 });
 
 const PNG_1PX = Uint8Array.from(
@@ -474,6 +488,73 @@ test("a rendered packet is letter size, has no letterhead, and leaves the first 
   const legal = await PDFDocument.create();
   legal.addPage([612, 1008]);
   await assert.rejects(readLetterPacket(await legal.save()), /US Letter/);
+});
+
+test("an agent can stage a packet without the file picker and without mailing it", () => {
+  const clientId = "674420cc-1c2f-4ae6-822a-aa34f12192d8";
+  const staged = planAttachPacket({
+    client_id: clientId,
+    filename: "Equifax packet.pdf",
+    pdf_base64: "JVBERi0xLjQK",
+  });
+  assert.equal(staged.publish, null);
+  assert.equal(staged.source.kind, "base64");
+  assert.equal(
+    packetStagingPath(clientId, staged.filename, "11111111-1111-4111-8111-111111111111"),
+    `${clientId}/staging/11111111-1111-4111-8111-111111111111-Equifax_packet.pdf`,
+  );
+
+  const fromDocument = planAttachPacket({
+    client_id: clientId,
+    document_id: "11111111-1111-4111-8111-111111111111",
+    recipient_name: "Equifax",
+    recipient_line1: "P.O. Box 740256",
+    recipient_city: "Atlanta",
+    recipient_state: "ga",
+    recipient_zip: "30374",
+    certified_cents: 695,
+  });
+  assert.equal(fromDocument.source.kind, "document");
+  assert.equal(fromDocument.publish?.recipient_state, "GA");
+  assert.equal(fromDocument.publish?.certified_cents, 695);
+  assert.equal("is_test" in (fromDocument.publish ?? {}), false);
+
+  assert.throws(
+    () =>
+      planAttachPacket({
+        client_id: clientId,
+        pdf_base64: "JVBERi0xLjQK",
+        document_id: "11111111-1111-4111-8111-111111111111",
+      }),
+    /once/,
+  );
+  assert.throws(() => planAttachPacket({ client_id: clientId }), /pdf_base64 or document_id/);
+  assert.throws(
+    () =>
+      planAttachPacket({
+        client_id: clientId,
+        document_id: "11111111-1111-4111-8111-111111111111",
+        recipient_name: "Equifax",
+      }),
+    /Street address is required/,
+  );
+  assert.throws(() => assertDocumentObjectPath("../secrets.pdf"), /invalid/);
+  assert.throws(
+    () => decodePacketBase64(Buffer.from("not-a-pdf-file").toString("base64")),
+    /must be a PDF/,
+  );
+  const pdf = decodePacketBase64("data:application/pdf;base64,JVBERi0xLjQK");
+  assert.equal(pdf[0], 0x25);
+
+  const attach = readFileSync(join(here, "../credit-attach-packet/index.ts"), "utf8");
+  assert.equal(attach.includes("requireInternal"), true);
+  assert.equal(attach.includes("isTest: false"), true);
+  assert.equal(attach.includes("isTest: true"), false);
+  assert.equal(attach.includes("api.lob.com"), false);
+  assert.equal(attach.includes("LOB_API_KEY"), false);
+  assert.equal(attach.includes("paymentIntents"), false);
+  assert.equal(attach.includes("pm_card_visa"), false);
+  assert.equal(attach.includes("verify_jwt = false"), false);
 });
 
 function pdfShownText(content: string): string {
