@@ -547,10 +547,8 @@ export type Database = {
           id: string
           is_test: boolean
           mailed_on: string | null
-          packet_sha256: string | null
           packet_storage_path: string | null
           page_count: number
-          payer: string
           postage_cents: number
           proof_on_file: boolean
           recipient_city: string
@@ -582,10 +580,8 @@ export type Database = {
           id?: string
           is_test?: boolean
           mailed_on?: string | null
-          packet_sha256?: string | null
           packet_storage_path?: string | null
           page_count: number
-          payer?: string
           postage_cents: number
           proof_on_file?: boolean
           recipient_city: string
@@ -617,10 +613,8 @@ export type Database = {
           id?: string
           is_test?: boolean
           mailed_on?: string | null
-          packet_sha256?: string | null
           packet_storage_path?: string | null
           page_count?: number
-          payer?: string
           postage_cents?: number
           proof_on_file?: boolean
           recipient_city?: string
