@@ -1,5 +1,6 @@
 import { createServiceClient, requireInternal } from "../_shared/client.ts";
 import { jsonResponse, handleCors } from "../_shared/cors.ts";
+import { auditActor, authorizeMailBearer } from "../_shared/mail-agent-auth.ts";
 import { sandboxKeyModes } from "../_shared/credit-mail-keys.ts";
 import { QuoteError, sandboxRefusal } from "../_shared/credit-mail-policy.ts";
 import { publishPreparedMailing } from "../_shared/publish-mailing.ts";
@@ -10,8 +11,17 @@ Deno.serve(async (req) => {
   if (cors) return cors;
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
-  const auth = await requireInternal(req);
-  if ("error" in auth) return jsonResponse({ error: auth.error }, auth.status);
+  const caller = await authorizeMailBearer(
+    req.headers.get("Authorization"),
+    Deno.env.get("CREDIT_MAIL_AGENT_SHA256"),
+    async () => {
+      const auth = await requireInternal(req);
+      if ("error" in auth) return auth;
+      return { userId: auth.user.id };
+    },
+  );
+  if ("error" in caller) return jsonResponse({ error: caller.error }, caller.status);
+  const audit = auditActor(caller);
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return jsonResponse({ error: "Invalid request" }, 400);
@@ -20,21 +30,21 @@ Deno.serve(async (req) => {
   const admin = createServiceClient();
   const refusal = sandboxRefusal(sandboxKeyModes());
   if (refusal) {
-    await recordRefusal(admin, clientId, auth.user.id, refusal);
+    await recordRefusal(admin, clientId, audit.actor_id, `${audit.who}. ${refusal}`);
     return jsonResponse({ error: refusal }, 403);
   }
 
   const stripe = createSandboxStripeClient();
   if (!stripe) {
     const message = "Sandbox send needs a Stripe test key and a Lob test key.";
-    await recordRefusal(admin, clientId, auth.user.id, message);
+    await recordRefusal(admin, clientId, audit.actor_id, `${audit.who}. ${message}`);
     return jsonResponse({ error: message }, 403);
   }
 
   try {
     const result = await publishPreparedMailing({
       admin,
-      actorId: auth.user.id,
+      actorId: audit.actor_id,
       body: body as Record<string, unknown>,
       isTest: true,
     });
@@ -44,11 +54,10 @@ Deno.serve(async (req) => {
     await admin.from("credit_mail_audit").insert({
       mailing_id: mailing.id,
       client_id: clientId,
-      actor_id: auth.user.id,
+      actor_id: audit.actor_id,
       action: "sandbox_payment_started",
       is_test: true,
-      detail:
-        "Staff started a sandbox payment with Stripe's test card. The client did not confirm. Lob is not called from this step.",
+      detail: `${audit.who} started a sandbox payment with Stripe's test card. The client did not confirm. Lob is not called from this step.`,
     });
 
     try {
@@ -95,10 +104,10 @@ Deno.serve(async (req) => {
       await admin.from("credit_mail_audit").insert({
         mailing_id: mailing.id,
         client_id: clientId,
-        actor_id: auth.user.id,
+        actor_id: audit.actor_id,
         action: "sandbox_payment_failed",
         is_test: true,
-        detail: "The sandbox card did not succeed. Lob was not called.",
+        detail: `${audit.who}. The sandbox card did not succeed. Lob was not called.`,
       });
       return jsonResponse({ error: "The sandbox payment could not start." }, 502);
     }
@@ -111,7 +120,7 @@ Deno.serve(async (req) => {
 async function recordRefusal(
   admin: ReturnType<typeof createServiceClient>,
   clientId: string,
-  actorId: string,
+  actorId: string | null,
   detail: string,
 ) {
   if (!clientId) return;

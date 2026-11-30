@@ -28,7 +28,7 @@ export interface PublishedMailing {
 
 export async function publishPreparedMailing(input: {
   admin: Admin;
-  actorId: string;
+  actorId: string | null;
   body: Record<string, unknown>;
   isTest: boolean;
 }): Promise<
@@ -75,7 +75,7 @@ export async function publishPreparedMailing(input: {
 
 async function publishLoadedMailing(input: {
   admin: Admin;
-  actorId: string;
+  actorId: string | null;
   body: Record<string, unknown>;
   isTest: boolean;
   clientId: string;

@@ -16,3 +16,12 @@ verify_jwt = false
 
 [functions.lob-tracking-webhook]
 verify_jwt = false
+
+# These two verify a staff JWT themselves, or a hashed agent bearer in
+# CREDIT_MAIL_AGENT_SHA256. The gateway would reject that bearer as a JWT.
+# No other mail function accepts the agent credential.
+[functions.credit-attach-packet]
+verify_jwt = false
+
+[functions.credit-test-mailing]
+verify_jwt = false

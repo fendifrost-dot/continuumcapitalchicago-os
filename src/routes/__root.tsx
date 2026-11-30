@@ -10,6 +10,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { DISABLE_LOVABLE_EVENTS_SCRIPT } from "../lib/disable-lovable-events";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -128,6 +129,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: DISABLE_LOVABLE_EVENTS_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
@@ -143,10 +145,17 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
+    // A restored session emits SIGNED_IN again whenever the tab becomes visible,
+    // including while a file dialog is open. Rebuilding the router there replaces
+    // the page under an agent that already reviewed it.
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      if (event === "SIGNED_OUT") {
+        router.invalidate();
+        return;
+      }
+      if (event === "USER_UPDATED") {
+        void queryClient.invalidateQueries({ queryKey: ["current-user"] });
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, [router, queryClient]);
