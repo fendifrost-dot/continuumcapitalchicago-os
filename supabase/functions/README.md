@@ -19,6 +19,7 @@ Shared utilities live in `_shared/`.
 | `credit-save-card`       | App invoke (client)    | Opens Checkout. Internal staff are refused                                                                                                                                          |
 | `credit-charge-mailing`  | App invoke (client)    | Charges the client’s saved card. Internal staff are refused                                                                                                                         |
 | `credit-test-mailing`    | App invoke (staff)     | Sandbox only: test Stripe card, then the webhook sends to Lob test mode                                                                                                             |
+| `credit-staff-mail`      | App invoke (staff)     | Mails on the Lob account with no Stripe charge. Test key is a test letter. Live key requires `confirm_live`. See `docs/CREDIT_MAIL_PACKET.md`                                       |
 | `stripe-credit-webhook`  | Stripe webhook         | On a paid letter, signs the packet PDF or sends inline HTML to Lob                                                                                                                  |
 | `lob-tracking-webhook`   | Lob webhook            | Records tracking. Sandbox rows stay flagged                                                                                                                                         |
 

@@ -71,6 +71,7 @@ test("only the sandbox mail functions accept the agent secret", () => {
   const config = readFileSync(join(here, "../../config.toml"), "utf8");
   assert.match(config, /\[functions\.credit-attach-packet\][\s\S]*verify_jwt = false/);
   assert.match(config, /\[functions\.credit-test-mailing\][\s\S]*verify_jwt = false/);
+  assert.match(config, /\[functions\.credit-staff-mail\][\s\S]*verify_jwt = false/);
   assert.equal(config.includes("[functions.credit-prepare-mailing]"), false);
   assert.equal(config.includes("[functions.credit-charge-mailing]"), false);
   assert.equal(config.includes("[functions.credit-save-card]"), false);
@@ -88,7 +89,8 @@ test("only the sandbox mail functions accept the agent secret", () => {
 
   const attach = readFileSync(join(here, "../credit-attach-packet/index.ts"), "utf8");
   const sandbox = readFileSync(join(here, "../credit-test-mailing/index.ts"), "utf8");
-  for (const source of [attach, sandbox]) {
+  const staffMail = readFileSync(join(here, "../credit-staff-mail/index.ts"), "utf8");
+  for (const source of [attach, sandbox, staffMail]) {
     assert.equal(source.includes("authorizeMailBearer"), true);
     assert.equal(source.includes("CREDIT_MAIL_AGENT_SHA256"), true);
     assert.equal(source.includes("console.log"), false);

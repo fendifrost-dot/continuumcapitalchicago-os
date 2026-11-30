@@ -235,6 +235,12 @@ test("the charge function never calls Lob", () => {
   assert.equal(charge.includes("is_test"), false);
   const webhook = readFileSync(join(here, "../stripe-credit-webhook/index.ts"), "utf8");
   assert.equal(webhook.includes("submitCertifiedLetter"), true);
+  const staffMail = readFileSync(join(here, "../credit-staff-mail/index.ts"), "utf8");
+  assert.equal(staffMail.includes("submitCertifiedLetter"), true);
+  assert.equal(staffMail.includes("paymentIntents"), false);
+  assert.equal(staffMail.includes("STRIPE_"), false);
+  assert.ok(staffMail.indexOf("if (plan.preview)") < staffMail.indexOf("submitCertifiedLetter("));
+  assert.ok(staffMail.indexOf("if (!decision.ok)") < staffMail.indexOf("submitCertifiedLetter("));
   assert.ok(
     webhook.indexOf("returnAddressIssue({") < webhook.lastIndexOf("submitCertifiedLetter({"),
   );
