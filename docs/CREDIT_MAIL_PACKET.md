@@ -10,11 +10,11 @@ The **Packet PDF** field is a normal file input (`#credit-packet-pdf`). Choosing
 
 ## Without the file picker
 
-`credit-attach-packet` is a staff edge function. It uses the same session as `credit-prepare-mailing`: a signed-in internal user (`super_admin`, `consultant`, `assistant`, or `bookkeeper`). The gateway still verifies the JWT. There is no anonymous upload.
+`credit-attach-packet` and `credit-test-mailing` accept either a staff access token or an agent bearer. Both functions check that credential themselves (`verify_jwt` is off only for those two, because the Supabase gateway would reject a non-JWT bearer). Every other mail function still requires a staff JWT at the gateway. There is no anonymous upload.
 
 ```
 POST https://mdmetmylcfkehugcpbjg.supabase.co/functions/v1/credit-attach-packet
-Authorization: Bearer <staff access token>
+Authorization: Bearer <staff access token or agent token>
 apikey: <project anon key>
 Content-Type: application/json
 ```
@@ -49,7 +49,7 @@ Or choose a PDF already stored for that client (`documents.id`, `documents.clien
 }
 ```
 
-Include the recipient to publish the same unpaid quote the **Ready to mail** button creates. This does not take a payment and does not call Lob. `is_test` stays false. A sandbox send is still `credit-test-mailing`, which refuses a live Stripe or Lob key.
+A staff token may include the recipient and publish the same unpaid quote the **Ready to mail** button creates. That does not take a payment and does not call Lob. `is_test` stays false. An agent token cannot publish that quote. Stage the PDF, then call `credit-test-mailing` with the same `packet_storage_path` and the recipient. That call is sandbox-only: it refuses a live Stripe or Lob key, pays with Stripe's test card, and does not call Lob itself.
 
 ```json
 {
@@ -68,3 +68,23 @@ Optional cents: `postage_cents`, `certified_cents`, `electronic_receipt_cents`. 
 A published response adds `mailing_id` and the quote, and `packet_storage_path` is the stored letter (`<client_id>/<mailing_id>.pdf`).
 
 The PDF must be US Letter, 1 to 6 pages, and 20 MB or smaller. The top 2.75 inches of page 1 stay blank for the window. Errors are `{ "error": "..." }` with status 400, 401, 403, or 500. The message does not include keys or the file.
+
+## Agent credential
+
+Set this in Lovable Cloud → Secrets for project `3636b8e4-5824-4ba6-8e02-4deb03fca014`. Do not put the raw token in git or chat. Until the secret exists, a non-JWT bearer is refused. A staff JWT keeps working.
+
+| Name                       | What it is                                                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CREDIT_MAIL_AGENT_SHA256` | Comma-separated `name:sha256` entries. `name` is lowercase letters, digits, `_`, or `-`. `sha256` is the hex SHA-256 of that agent's bearer token. |
+
+Generate a token on your machine and store only the hash:
+
+```
+node -e "const c=require('crypto'); const s=c.randomBytes(32).toString('base64url'); console.log('Token for the agent (keep this out of git):'); console.log(s); console.log('CREDIT_MAIL_AGENT_SHA256 value:'); console.log('mailer:'+c.createHash('sha256').update(s).digest('hex'));"
+```
+
+The token must not be a JWT (three dot-separated segments). Send it as `Authorization: Bearer <token>`. The function hashes it and compares that to the stored hashes. The raw token is not logged. Mail audit rows for these calls use `actor_id` null and name the agent in `detail`, for example `Agent mailer staged a packet PDF`.
+
+An agent call that includes recipient fields on `credit-attach-packet` is refused. `credit-prepare-mailing`, `credit-charge-mailing`, and `credit-save-card` do not read this secret.
+
+Redeploy `credit-attach-packet` and `credit-test-mailing` after the secret is set. Publish does not redeploy edge functions.

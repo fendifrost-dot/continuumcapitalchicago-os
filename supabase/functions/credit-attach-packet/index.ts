@@ -7,6 +7,7 @@ import {
 } from "../_shared/attach-packet.ts";
 import { createServiceClient, requireInternal } from "../_shared/client.ts";
 import { jsonResponse, handleCors } from "../_shared/cors.ts";
+import { auditActor, authorizeMailBearer } from "../_shared/mail-agent-auth.ts";
 import { readLetterPacket } from "../_shared/credit-mail-packet.ts";
 import {
   PACKET_BUCKET,
@@ -17,24 +18,41 @@ import {
 import { publishPreparedMailing } from "../_shared/publish-mailing.ts";
 
 /**
- * Staff-only. Stages a packet PDF and, when recipient fields are included,
- * publishes the same awaiting-payment quote as Ready to mail.
- * Does not charge a card and does not call Lob. Sandbox sends stay on
- * credit-test-mailing, which still refuses a live Stripe or Lob key.
+ * Staff JWT, or a hashed agent bearer (CREDIT_MAIL_AGENT_SHA256).
+ * Staff may publish the unpaid quote. An agent may only stage the PDF;
+ * sandbox send stays on credit-test-mailing. Neither path charges a card
+ * or calls Lob.
  */
 Deno.serve(async (req) => {
   const cors = handleCors(req);
   if (cors) return cors;
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
-  const auth = await requireInternal(req);
-  if ("error" in auth) return jsonResponse({ error: auth.error }, auth.status);
+  const caller = await authorizeMailBearer(
+    req.headers.get("Authorization"),
+    Deno.env.get("CREDIT_MAIL_AGENT_SHA256"),
+    async () => {
+      const auth = await requireInternal(req);
+      if ("error" in auth) return auth;
+      return { userId: auth.user.id };
+    },
+  );
+  if ("error" in caller) return jsonResponse({ error: caller.error }, caller.status);
 
   const body = await req.json().catch(() => null);
   const admin = createServiceClient();
 
   try {
     const plan = planAttachPacket(body);
+    if (caller.kind === "agent" && plan.publish) {
+      return jsonResponse(
+        {
+          error:
+            "An agent can stage a packet, then call credit-test-mailing. It cannot publish a live quote.",
+        },
+        403,
+      );
+    }
     const loaded =
       plan.source.kind === "base64"
         ? { bytes: decodePacketBase64(plan.source.data), filename: plan.filename }
@@ -49,6 +67,16 @@ Deno.serve(async (req) => {
     if (uploadError) return jsonResponse({ error: "The packet could not be stored." }, 500);
 
     if (!plan.publish) {
+      if (caller.kind === "agent") {
+        const audit = auditActor(caller);
+        await admin.from("credit_mail_audit").insert({
+          client_id: plan.clientId,
+          actor_id: audit.actor_id,
+          action: "agent_packet_staged",
+          is_test: true,
+          detail: `${audit.who} staged a packet PDF (${pageCount} pages). Nothing is charged and nothing is printed.`,
+        });
+      }
       return jsonResponse({
         ok: true,
         packet_storage_path: stagingPath,
@@ -61,7 +89,7 @@ Deno.serve(async (req) => {
     try {
       result = await publishPreparedMailing({
         admin,
-        actorId: auth.user.id,
+        actorId: caller.kind === "staff" ? caller.userId : null,
         body: {
           client_id: plan.clientId,
           recipient_name: plan.publish.recipient_name,
