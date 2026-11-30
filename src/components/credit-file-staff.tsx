@@ -8,6 +8,15 @@ import {
   useClientReturnAddress,
 } from "@/components/client-mailing-address";
 import { MailingPrice } from "@/components/mailing-price";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,6 +70,10 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
   const [publishing, setPublishing] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [mailingNow, setMailingNow] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [forceDuplicate, setForceDuplicate] = useState(false);
+  const [staffPreview, setStaffPreview] = useState<StaffMailPreview | null>(null);
   const [addressDirty, setAddressDirty] = useState(false);
   const packetInputRef = useRef<HTMLInputElement>(null);
   const enclosureInputRef = useRef<HTMLInputElement>(null);
@@ -304,6 +317,65 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
       data?.sandbox
         ? `Sandbox payment started${data.page_count ? ` for ${data.page_count} pages` : ""}. Lob test mode runs only after Stripe confirms it. Check the mail audit.`
         : "Sandbox payment started. Check the mail audit.",
+    );
+    setLetterHtml("");
+    clearMailFiles();
+    await queryClient.invalidateQueries({ queryKey: ["staff-credit-audit", clientId] });
+  };
+
+  const openStaffMail = async () => {
+    if (!packetFile) {
+      toast.error("Choose a packet PDF. Mail now does not send letter text.");
+      return;
+    }
+    setMailingNow(true);
+    const body = await mailingBody();
+    if (!body?.packet_storage_path) {
+      setMailingNow(false);
+      return;
+    }
+    const { data, error } = await invokeEdgeFunction<StaffMailPreview>("credit-staff-mail", {
+      ...body,
+      preview: true,
+    });
+    setMailingNow(false);
+    if (error || !data) {
+      toast.error(error ?? "The letter could not be checked.");
+      return;
+    }
+    setForceDuplicate(false);
+    setStaffPreview(data);
+    setMailOpen(true);
+  };
+
+  const confirmStaffMail = async () => {
+    if (!staffPreview) return;
+    setMailingNow(true);
+    const body = await mailingBody();
+    if (!body?.packet_storage_path) {
+      setMailingNow(false);
+      return;
+    }
+    const { data, error } = await invokeEdgeFunction<{
+      is_test?: boolean;
+      tracking_number?: string | null;
+    }>("credit-staff-mail", {
+      ...body,
+      confirm_live: staffPreview.mode === "live",
+      force_duplicate: forceDuplicate,
+    });
+    setMailingNow(false);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setMailOpen(false);
+    toast.success(
+      data?.is_test
+        ? "Test letter sent on the Lob test account. The client was not charged."
+        : `Certified letter mailed on the Lob account.${
+            data?.tracking_number ? ` Tracking ${data.tracking_number}.` : ""
+          } The client was not charged.`,
     );
     setLetterHtml("");
     clearMailFiles();
@@ -610,7 +682,12 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
               size="sm"
               onClick={readyToMail}
               disabled={
-                preparing || testing || readingPacket || addressDirty || Boolean(addressIssue)
+                preparing ||
+                testing ||
+                mailingNow ||
+                readingPacket ||
+                addressDirty ||
+                Boolean(addressIssue)
               }
             >
               {preparing ? "Saving…" : "Ready to mail"}
@@ -629,12 +706,98 @@ export function CreditFileStaff({ clientId }: { clientId: string }) {
               variant="outline"
               onClick={sendSandbox}
               disabled={
-                preparing || testing || readingPacket || addressDirty || Boolean(addressIssue)
+                preparing ||
+                testing ||
+                mailingNow ||
+                readingPacket ||
+                addressDirty ||
+                Boolean(addressIssue)
               }
             >
               {testing ? "Sending test…" : "Send test (sandbox)"}
             </Button>
           </div>
+          <div className="space-y-2 rounded-md border border-dashed border-border p-3">
+            <p className="text-sm font-medium">Mail now (billed to Lob account)</p>
+            <p className="text-xs text-muted-foreground">
+              Staff only. Continuum pays Lob. The client is not charged and does not confirm. A test
+              Lob key sends a test letter. A live key sends only after this confirmation.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={openStaffMail}
+              disabled={
+                preparing ||
+                testing ||
+                mailingNow ||
+                readingPacket ||
+                addressDirty ||
+                Boolean(addressIssue) ||
+                !packetFile
+              }
+            >
+              {mailingNow ? "Checking…" : "Mail now (billed to Lob account)"}
+            </Button>
+          </div>
+          <AlertDialog open={mailOpen} onOpenChange={setMailOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Mail now (billed to Lob account)</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {staffPreview?.mode === "live"
+                    ? "Live mode. This certified letter is billed to the Continuum Lob account."
+                    : staffPreview?.mode === "test"
+                      ? "Test mode. Lob's test key is in use. This is not a live letter."
+                      : "The Lob key is not configured. Nothing will be sent."}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="space-y-1 text-sm">
+                <div>
+                  {staffPreview?.recipient_name}
+                  <br />
+                  {staffPreview?.recipient_line1}
+                  <br />
+                  {staffPreview?.recipient_city}, {staffPreview?.recipient_state}{" "}
+                  {staffPreview?.recipient_zip}
+                </div>
+                <div>{staffPreview?.page_count ?? packetPages ?? "—"} pages</div>
+                {staffPreview?.duplicate ? (
+                  <p className="text-destructive">
+                    A live letter with this packet was sent to this recipient in the last 7 days.
+                  </p>
+                ) : null}
+                {staffPreview?.duplicate ? (
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={forceDuplicate}
+                      onChange={(event) => setForceDuplicate(event.target.checked)}
+                    />
+                    Send this duplicate anyway
+                  </label>
+                ) : null}
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <Button
+                  size="sm"
+                  onClick={confirmStaffMail}
+                  disabled={
+                    mailingNow ||
+                    staffPreview?.mode === "absent" ||
+                    (staffPreview?.duplicate === true && !forceDuplicate)
+                  }
+                >
+                  {mailingNow
+                    ? "Sending…"
+                    : staffPreview?.mode === "live"
+                      ? "Mail live"
+                      : "Send test letter"}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </CardContent>
       </Card>
 
@@ -686,6 +849,17 @@ function Field({
       />
     </div>
   );
+}
+
+interface StaffMailPreview {
+  mode: "test" | "live" | "absent";
+  page_count: number;
+  duplicate: boolean;
+  recipient_name: string;
+  recipient_line1: string;
+  recipient_city: string;
+  recipient_state: string;
+  recipient_zip: string;
 }
 
 const mailFileClass =

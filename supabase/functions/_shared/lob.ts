@@ -1,6 +1,6 @@
 /**
- * Lob submit. Import this only from the Stripe webhook (and the tracking
- * webhook). A charge handler must not call it.
+ * Lob submit. Import this from the Stripe webhook and from credit-staff-mail.
+ * A charge handler must not call it. The tracking webhook does not submit.
  *
  * address_placement is top_first_page. Page 1 of a packet leaves the top
  * blank for the window. insert_blank_page is not used: Lob bills that extra

@@ -13,7 +13,7 @@ The Stripe account is the one the Continuum Capital site already uses. Add a res
 | `LOB_API_KEY`                  | Lob secret key, prefix `test_` until a sandbox letter is accepted, then `live_`. This is the only Lob secret required to submit a letter.                                                                                                                                                                                                                                            |
 | `LOB_WEBHOOK_SECRET`           | Lob webhook signing secret for `lob-tracking-webhook`.                                                                                                                                                                                                                                                                                                                               |
 | `APP_URL`                      | Published Continuum OS origin, `https://…`. Used only if the browser origin is not already an allowed Continuum or Lovable host.                                                                                                                                                                                                                                                     |
-| `CREDIT_MAIL_AGENT_SHA256`     | Optional. Comma-separated `name:sha256` hashes of agent bearer tokens for `credit-attach-packet` and `credit-test-mailing` only. See `docs/CREDIT_MAIL_PACKET.md`. Unset means those functions reject a non-JWT bearer. Do not store the raw token.                                                                                                                                  |
+| `CREDIT_MAIL_AGENT_SHA256`     | Optional. Comma-separated `name:sha256` hashes of agent bearer tokens for `credit-attach-packet`, `credit-test-mailing`, and `credit-staff-mail` only. See `docs/CREDIT_MAIL_PACKET.md`. Unset means those functions reject a non-JWT bearer. Do not store the raw token.                                                                                                          |
 
 `LOB_FROM_NAME`, `LOB_FROM_LINE1`, `LOB_FROM_LINE2`, `LOB_FROM_CITY`, `LOB_FROM_STATE`, and `LOB_FROM_ZIP` are not read. Do not put Continuum’s name or address on the envelope. Each letter is mailed from the client.
 
@@ -28,6 +28,7 @@ Apply these in the Lovable SQL editor if they are not already on the database:
 - `supabase/migrations/20261008021500_credit_file_customer_copy.sql`
 - `supabase/migrations/20261119193000_client_return_address.sql`
 - `supabase/migrations/20261120010000_credit_mail_packets_and_sandbox.sql`
+- `supabase/migrations/20261130183000_staff_lob_account_mail.sql`
 
 The last migration creates the private `credit-mail-packets` bucket (PDF, JPEG, and PNG, 20 MB, internal staff only), stores `credit_mailings.packet_storage_path` and `is_test`, and adds `credit_mail_audit.is_test`. Clients cannot read sandbox rows.
 
@@ -36,6 +37,7 @@ Redeploy these edge functions after the migration. Publish does not redeploy the
 - `credit-prepare-mailing`
 - `credit-attach-packet`
 - `credit-test-mailing`
+- `credit-staff-mail`
 - `credit-save-card`
 - `credit-charge-mailing`
 - `stripe-credit-webhook`

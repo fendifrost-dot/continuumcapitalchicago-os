@@ -25,3 +25,8 @@ verify_jwt = false
 
 [functions.credit-test-mailing]
 verify_jwt = false
+
+# Same staff JWT or hashed agent bearer. A live Lob key still requires
+# confirm_live. No Stripe call.
+[functions.credit-staff-mail]
+verify_jwt = false
