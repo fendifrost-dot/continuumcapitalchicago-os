@@ -24,6 +24,8 @@ import {
   type StaffMailPlan,
 } from "../_shared/staff-mail.ts";
 
+const memLog = (step: string) => console.log("credit-staff-mail mem", step, Math.round(Deno.memoryUsage().heapUsed / 1048576), "MB");
+
 /**
  * Staff or agent. Mails a certified letter on Continuum's Lob account.
  * No Stripe charge and no client confirmation. A live_ key sends only when
@@ -51,13 +53,20 @@ Deno.serve(async (req) => {
 
   try {
     const plan = planStaffMail(body);
+    memLog("plan");
     const mode = lobSendMode(Deno.env.get("LOB_API_KEY") ?? "");
     const bytes = await loadPacket(admin, plan);
+    memLog("loaded");
     assertPdfBytes(bytes);
+    memLog("pdfbytes");
     const { pageCount } = await readLetterPacket(bytes);
+    memLog("pagecount");
     assertAddressWindowClear(bytes);
+    memLog("addrwindow");
     const packetSha256 = await sha256Bytes(bytes);
+    memLog("sha");
     const duplicate = mode === "live" ? await liveDuplicate(admin, plan, packetSha256) : false;
+    memLog("dup");
 
     if (plan.preview) {
       return jsonResponse({
