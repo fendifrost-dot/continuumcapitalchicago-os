@@ -33,6 +33,12 @@ export function pdfTextAndStreams(bytes: Uint8Array): string {
     else if (raw[dataStart] === 0x0a) dataStart += 1;
     const end = raw.indexOf(Buffer.from("endstream"), dataStart);
     if (end < 0) break;
+    const dictStart = raw.lastIndexOf("obj", start);
+    const dict = dictStart >= 0 ? raw.subarray(dictStart, start).toString("latin1") : "";
+    if (/\/Subtype\s*\/Image/.test(dict)) {
+      offset = end + 9;
+      continue;
+    }
     try {
       parts.push(inflateSync(raw.subarray(dataStart, end)).toString("latin1"));
     } catch {
