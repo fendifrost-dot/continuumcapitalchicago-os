@@ -247,6 +247,7 @@ Deno.serve(async (req) => {
     }
   } catch (error) {
     if (error instanceof QuoteError) return jsonResponse({ error: error.message }, 400);
+    console.error("credit-staff-mail failed", error instanceof Error ? `${error.name}: ${error.message}\n${error.stack}` : String(error));
     return jsonResponse({ error: "Could not mail the letter" }, 500);
   }
 });
