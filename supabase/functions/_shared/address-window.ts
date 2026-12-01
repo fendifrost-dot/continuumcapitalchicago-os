@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { Buffer } from "node:buffer";
 
 import { contentTop } from "./credit-mail-packet.ts";
 import { QuoteError } from "./credit-mail-policy.ts";
