@@ -1,5 +1,4 @@
 import { inflateSync } from "node:zlib";
-import { Buffer } from "node:buffer";
 
 import { contentTop } from "./credit-mail-packet.ts";
 import { QuoteError } from "./credit-mail-policy.ts";
@@ -20,31 +19,49 @@ export function baselinesInsideAddressWindow(content: string): number[] {
   return found;
 }
 
+const LATIN1 = new TextDecoder("latin1");
+const STREAM = new TextEncoder().encode("stream");
+const ENDSTREAM = new TextEncoder().encode("endstream");
+const RAW_STREAM_MAX = 2 * 1024 * 1024;
+
+function indexOfBytes(hay: Uint8Array, needle: Uint8Array, from: number): number {
+  const last = hay.length - needle.length;
+  for (let i = hay.indexOf(needle[0], from); i !== -1 && i <= last; i = hay.indexOf(needle[0], i + 1)) {
+    let k = 1;
+    while (k < needle.length && hay[i + k] === needle[k]) k++;
+    if (k === needle.length) return i;
+  }
+  return -1;
+}
+
+/**
+ * Text of every non-image stream, for the baseline scan. Works on the bytes
+ * directly: image streams are skipped without being inflated or decoded, and
+ * the whole file is never turned into one string, so a packet made of large
+ * ID photos stays small in memory.
+ */
 export function pdfTextAndStreams(bytes: Uint8Array): string {
-  const raw = Buffer.from(bytes);
-  const parts = [raw.toString("latin1")];
-  const marker = Buffer.from("stream");
+  const parts: string[] = [];
   let offset = 0;
-  while (offset < raw.length) {
-    const start = raw.indexOf(marker, offset);
+  while (offset < bytes.length) {
+    const start = indexOfBytes(bytes, STREAM, offset);
     if (start < 0) break;
-    let dataStart = start + marker.length;
-    if (raw[dataStart] === 0x0d && raw[dataStart + 1] === 0x0a) dataStart += 2;
-    else if (raw[dataStart] === 0x0a) dataStart += 1;
-    const end = raw.indexOf(Buffer.from("endstream"), dataStart);
+    let dataStart = start + STREAM.length;
+    if (bytes[dataStart] === 0x0d && bytes[dataStart + 1] === 0x0a) dataStart += 2;
+    else if (bytes[dataStart] === 0x0a) dataStart += 1;
+    const end = indexOfBytes(bytes, ENDSTREAM, dataStart);
     if (end < 0) break;
-    const dictStart = raw.lastIndexOf("obj", start);
-    const dict = dictStart >= 0 ? raw.subarray(dictStart, start).toString("latin1") : "";
-    if (/\/Subtype\s*\/Image/.test(dict)) {
-      offset = end + 9;
-      continue;
-    }
+    offset = end + ENDSTREAM.length;
+    const head = LATIN1.decode(bytes.subarray(Math.max(0, start - 2048), start));
+    const dict = head.slice(head.lastIndexOf("obj") + 1);
+    if (/\/Subtype\s*\/Image/.test(dict)) continue;
+    const data = bytes.subarray(dataStart, end);
     try {
-      parts.push(inflateSync(raw.subarray(dataStart, end)).toString("latin1"));
+      parts.push(LATIN1.decode(inflateSync(data)));
     } catch {
-      // Not a compressed stream.
+      // Not a compressed stream: keep small ones as plain text.
+      if (data.length <= RAW_STREAM_MAX) parts.push(LATIN1.decode(data));
     }
-    offset = end + 9;
   }
   return parts.join("\n");
 }
