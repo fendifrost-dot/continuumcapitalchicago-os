@@ -30,3 +30,8 @@ verify_jwt = false
 # confirm_live. No Stripe call.
 [functions.credit-staff-mail]
 verify_jwt = false
+
+# Client links and agent takeover tokens are not user JWTs. The function
+# checks the link token, the administrator JWT, or the scoped agent token.
+[functions.browser-handoff]
+verify_jwt = false

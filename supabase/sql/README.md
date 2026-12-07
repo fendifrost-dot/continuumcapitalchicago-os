@@ -12,6 +12,7 @@ The files here are reference scripts to copy into the SQL Editor when needed.
 | `role_assignment.sql`                 | Firm staff vs client role rules; promotes `@continuumcapitalchicago.com` accounts |
 | `accounts_payments_secrets.sql`       | Accounts & Logins (encrypted passwords via pgcrypto) + `payment_schedules` table  |
 | `seed_jamal_harris.sql`               | Test data: Jamal Harris + Buzz Genius Inc., Advisors List, Market Mingle          |
+| `browser_handoff.sql`                 | Consent, cloud-browser sessions, and the handoff audit log. Service role only.    |
 
 ## Order to run new changes
 

@@ -12,6 +12,7 @@ import { DocumentUpload, getDocumentUrl } from "@/components/document-upload";
 import { ActivityTimeline } from "@/components/activity-timeline";
 import { ClientFormDialog } from "@/components/client-form-dialog";
 import { ClientMailingAddress } from "@/components/client-mailing-address";
+import { BrowserHandoffPanel } from "@/components/browser-handoff-panel";
 import { CreditFileStaff } from "@/components/credit-file-staff";
 import { supabase } from "@/integrations/supabase/client";
 import { currency, formatDate, formatDateTime } from "@/lib/format";
@@ -101,6 +102,7 @@ function ClientDetail() {
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
             <TabsTrigger value="credit">Credit file</TabsTrigger>
+            {user?.isAdmin ? <TabsTrigger value="complaints">Complaints</TabsTrigger> : null}
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
@@ -304,6 +306,11 @@ function ClientDetail() {
           <TabsContent value="credit">
             <CreditFileStaff clientId={id} />
           </TabsContent>
+          {user?.isAdmin ? (
+            <TabsContent value="complaints">
+              <BrowserHandoffPanel clientId={id} />
+            </TabsContent>
+          ) : null}
         </Tabs>
       </div>
       {client ? (
