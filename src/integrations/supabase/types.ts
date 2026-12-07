@@ -1234,6 +1234,228 @@ export type Database = {
         }
         Relationships: []
       }
+      browser_handoff_links: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          portal: string
+          purpose: string
+          revoked_at: string | null
+          token_hash: string
+          used_at: string | null
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          id?: string
+          portal: string
+          purpose: string
+          revoked_at?: string | null
+          token_hash: string
+          used_at?: string | null
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          portal?: string
+          purpose?: string
+          revoked_at?: string | null
+          token_hash?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
+      browser_handoff_authorizations: {
+        Row: {
+          agreement_version: string
+          attested_by: string | null
+          client_id: string
+          created_at: string
+          evidence_document_id: string | null
+          id: string
+          kind: string
+          link_id: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          session_id: string | null
+          signed_at: string
+          signer_ip: string | null
+          signer_name: string
+          user_agent: string | null
+        }
+        Insert: {
+          agreement_version: string
+          attested_by?: string | null
+          client_id: string
+          created_at?: string
+          evidence_document_id?: string | null
+          id?: string
+          kind: string
+          link_id?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          session_id?: string | null
+          signed_at: string
+          signer_ip?: string | null
+          signer_name: string
+          user_agent?: string | null
+        }
+        Update: {
+          agreement_version?: string
+          attested_by?: string | null
+          client_id?: string
+          created_at?: string
+          evidence_document_id?: string | null
+          id?: string
+          kind?: string
+          link_id?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          session_id?: string | null
+          signed_at?: string
+          signer_ip?: string | null
+          signer_name?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      browser_handoff_sessions: {
+        Row: {
+          agent_token_hash: string
+          authorization_id: string | null
+          cdp_url: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          handed_over_at: string | null
+          id: string
+          link_id: string
+          live_url: string | null
+          mode: string
+          portal: string
+          provider: string | null
+          provider_session_id: string | null
+          status: string
+          stop_reason: string | null
+          stopped_at: string | null
+          timeout_at: string
+        }
+        Insert: {
+          agent_token_hash: string
+          authorization_id?: string | null
+          cdp_url?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          handed_over_at?: string | null
+          id?: string
+          link_id: string
+          live_url?: string | null
+          mode: string
+          portal: string
+          provider?: string | null
+          provider_session_id?: string | null
+          status: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          timeout_at: string
+        }
+        Update: {
+          agent_token_hash?: string
+          authorization_id?: string | null
+          cdp_url?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          handed_over_at?: string | null
+          id?: string
+          link_id?: string
+          live_url?: string | null
+          mode?: string
+          portal?: string
+          provider?: string | null
+          provider_session_id?: string | null
+          status?: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          timeout_at?: string
+        }
+        Relationships: []
+      }
+      browser_handoff_files: {
+        Row: {
+          content_type: string
+          document_id: string | null
+          id: string
+          remote_name: string
+          session_id: string
+          size_bytes: number
+          uploaded_at: string
+        }
+        Insert: {
+          content_type: string
+          document_id?: string | null
+          id?: string
+          remote_name: string
+          session_id: string
+          size_bytes: number
+          uploaded_at?: string
+        }
+        Update: {
+          content_type?: string
+          document_id?: string | null
+          id?: string
+          remote_name?: string
+          session_id?: string
+          size_bytes?: number
+          uploaded_at?: string
+        }
+        Relationships: []
+      }
+      browser_handoff_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_kind: string
+          client_id: string
+          created_at: string
+          detail: Json
+          id: string
+          link_id: string | null
+          session_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_kind: string
+          client_id: string
+          created_at?: string
+          detail?: Json
+          id?: string
+          link_id?: string | null
+          session_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_kind?: string
+          client_id?: string
+          created_at?: string
+          detail?: Json
+          id?: string
+          link_id?: string | null
+          session_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

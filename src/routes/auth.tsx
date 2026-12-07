@@ -8,13 +8,15 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { handoffNextPath } from "@/lib/handoff-next";
 import { bootstrapUserSession } from "@/lib/session";
 
-type AuthSearch = { invite?: string };
+type AuthSearch = { invite?: string; next?: string };
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): AuthSearch => ({
     invite: typeof search.invite === "string" ? search.invite : undefined,
+    next: handoffNextPath(search.next) ?? undefined,
   }),
   component: AuthPage,
 });
@@ -30,7 +32,7 @@ interface InviteInfo {
 
 function AuthPage() {
   const navigate = useNavigate();
-  const { invite } = Route.useSearch();
+  const { invite, next } = Route.useSearch();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,11 +44,13 @@ function AuthPage() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
-        navigate({ to: "/dashboard" });
+        const token = handoffNextPath(next)?.split("/").pop();
+        if (token) navigate({ to: "/handoff/$token", params: { token } });
+        else navigate({ to: "/dashboard" });
       }
       setCheckingSession(false);
     });
-  }, [navigate]);
+  }, [navigate, next]);
 
   // Resolve the invite token so we can prefill + lock the email and switch the
   // form into account-creation mode.
@@ -83,7 +87,9 @@ function AuthPage() {
       body: { type: "login", user_id: userId },
     });
     toast.success("Signed in");
-    navigate({ to: "/dashboard" });
+    const token = handoffNextPath(next)?.split("/").pop();
+    if (token) navigate({ to: "/handoff/$token", params: { token } });
+    else navigate({ to: "/dashboard" });
   };
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
@@ -180,8 +186,8 @@ function AuthPage() {
             <div className="space-y-3 text-center">
               <h2 className="text-lg font-semibold tracking-tight">Confirm your email</h2>
               <p className="text-sm text-muted-foreground">
-                We sent a confirmation link to <span className="font-medium">{email}</span>. Open it,
-                then sign in — your portal access will be linked automatically.
+                We sent a confirmation link to <span className="font-medium">{email}</span>. Open
+                it, then sign in — your portal access will be linked automatically.
               </p>
               <Button
                 variant="outline"
@@ -207,7 +213,10 @@ function AuthPage() {
                   : "Firm staff and invited clients use separate workspaces after login."}
               </p>
 
-              <form onSubmit={isSignup ? handleSignUp : handleEmailSignIn} className="mt-6 space-y-4">
+              <form
+                onSubmit={isSignup ? handleSignUp : handleEmailSignIn}
+                className="mt-6 space-y-4"
+              >
                 <div className="space-y-1.5">
                   <Label htmlFor="email">Email</Label>
                   <Input
