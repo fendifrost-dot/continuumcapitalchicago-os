@@ -1,11 +1,12 @@
-import type {
-  BrowserProvider,
-  CreateBrowserInput,
-  CreatedBrowser,
-  FetchLike,
-  UploadedBrowserFile,
+import {
+  bytesToBlob,
+  notConfiguredMessage,
+  type BrowserProvider,
+  type CreateBrowserInput,
+  type CreatedBrowser,
+  type FetchLike,
+  type UploadedBrowserFile,
 } from "./provider.ts";
-import { notConfiguredMessage } from "./provider.ts";
 import { HandoffError } from "./types.ts";
 
 const V4 = "https://api.browser-use.com/api/v4";
@@ -140,7 +141,7 @@ export class BrowserUseProvider implements BrowserProvider {
     }
     const form = new FormData();
     for (const [field, value] of Object.entries(fields)) form.append(field, value);
-    form.append("file", new Blob([input.bytes], { type: input.contentType }), remoteName);
+    form.append("file", bytesToBlob(input.bytes, input.contentType), remoteName);
     const uploaded = await this.fetchImpl(url, { method, body: form });
     if (!uploaded.ok) {
       throw new HandoffError(502, "upload_failed", "The file could not be staged in the browser.");
