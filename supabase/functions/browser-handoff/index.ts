@@ -39,8 +39,13 @@ Deno.serve(async (req) => {
       service,
       authenticateAdmin: async (request) => {
         const auth = await requireAdmin(request);
-        if ("error" in auth) return auth;
-        return { userId: auth.user.id };
+        // Success also has error?: undefined, so `"error" in auth` does not narrow.
+        if (typeof auth.error === "string") {
+          return { error: auth.error, status: auth.status ?? 401 };
+        }
+        const userId = auth.user?.id;
+        if (!userId) return { error: "Unauthorized", status: 401 };
+        return { userId };
       },
     });
     return withCors(response);

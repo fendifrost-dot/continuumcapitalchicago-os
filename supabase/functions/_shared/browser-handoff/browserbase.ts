@@ -1,11 +1,12 @@
-import type {
-  BrowserProvider,
-  CreateBrowserInput,
-  CreatedBrowser,
-  FetchLike,
-  UploadedBrowserFile,
+import {
+  bytesToBlob,
+  notConfiguredMessage,
+  type BrowserProvider,
+  type CreateBrowserInput,
+  type CreatedBrowser,
+  type FetchLike,
+  type UploadedBrowserFile,
 } from "./provider.ts";
-import { notConfiguredMessage } from "./provider.ts";
 import { HandoffError } from "./types.ts";
 
 const API = "https://api.browserbase.com/v1";
@@ -108,7 +109,7 @@ export class BrowserbaseProvider implements BrowserProvider {
   }): Promise<UploadedBrowserFile> {
     const { key } = this.requireConfig();
     const form = new FormData();
-    form.append("file", new Blob([input.bytes], { type: input.contentType }), input.fileName);
+    form.append("file", bytesToBlob(input.bytes, input.contentType), input.fileName);
     const response = await this.fetchImpl(
       `${API}/sessions/${encodeURIComponent(input.providerSessionId)}/uploads`,
       { method: "POST", headers: { "X-BB-API-Key": key }, body: form },

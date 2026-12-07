@@ -22,6 +22,16 @@ export type UploadedBrowserFile = {
 };
 
 /**
+ * Deno's DOM lib only accepts an ArrayBuffer as a Blob part. A Uint8Array
+ * may view a SharedArrayBuffer, so copy into a fresh ArrayBuffer first.
+ */
+export function bytesToBlob(bytes: Uint8Array, contentType: string): Blob {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return new Blob([buffer], { type: contentType });
+}
+
+/**
  * Cloud browser backends. Browser Use is the default. Browserbase implements
  * the same three operations so a later swap is a provider id, not a rewrite.
  */
