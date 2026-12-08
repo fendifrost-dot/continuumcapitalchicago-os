@@ -44,6 +44,17 @@ export function isPortalId(value: string): value is PortalId {
   return value === "cfpb" || value === "state_ag";
 }
 
+/** Bot-facing portal name. `il_ag` is stored as `state_ag`. */
+export function publicPortalName(portal: PortalId): "cfpb" | "il_ag" {
+  return portal === "cfpb" ? "cfpb" : "il_ag";
+}
+
+export function parsePortalInput(value: string): PortalId {
+  if (value === "cfpb") return "cfpb";
+  if (value === "il_ag" || value === "state_ag") return "state_ag";
+  throw new HandoffError(400, "bad_portal", "That portal is not available.");
+}
+
 export function portalById(id: PortalId) {
   return PORTALS[id];
 }
@@ -71,7 +82,7 @@ export type LinkRecord = {
   expiresAt: string;
   usedAt: string | null;
   revokedAt: string | null;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
 };
 
@@ -109,7 +120,7 @@ export type SessionRecord = {
   handedOverAt: string | null;
   stoppedAt: string | null;
   stopReason: string | null;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
 };
 

@@ -22,7 +22,7 @@ Shared utilities live in `_shared/`.
 | `credit-staff-mail`      | App invoke (staff)     | Mails on the Lob account with no Stripe charge. Test key is a test letter. Live key requires `confirm_live`. See `docs/CREDIT_MAIL_PACKET.md`                                       |
 | `stripe-credit-webhook`  | Stripe webhook         | On a paid letter, signs the packet PDF or sends inline HTML to Lob                                                                                                                  |
 | `lob-tracking-webhook`   | Lob webhook            | Records tracking. Sandbox rows stay flagged                                                                                                                                         |
-| `browser-handoff`        | App invoke             | Client consent, master browser, and agent takeover for a Browser Use cloud browser. `verify_jwt` is off; the function checks the link, admin JWT, or scoped agent token. See `docs/BROWSER_HANDOFF.md`. |
+| `browser-handoff`        | App invoke             | Client consent, master browser, and agent takeover. Bots create links with `BROWSER_HANDOFF_AGENT_KEY`. `verify_jwt` is off. See `docs/BROWSER_HANDOFF.md`. |
 
 Email delivery (Resend) is intentionally not wired — invitations and reminders are in-app only for now.
 

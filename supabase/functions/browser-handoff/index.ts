@@ -1,4 +1,5 @@
 import { createServiceClient, requireAdmin } from "../_shared/client.ts";
+import { appOrigin } from "../_shared/credit-origin.ts";
 import { corsHeaders, handleCors } from "../_shared/cors.ts";
 import { openCdpSocket } from "../_shared/browser-handoff/cdp-navigate.ts";
 import { handleBrowserHandoffRequest } from "../_shared/browser-handoff/http.ts";
@@ -37,6 +38,8 @@ Deno.serve(async (req) => {
     });
     const response = await handleBrowserHandoffRequest(req, {
       service,
+      agentKey: Deno.env.get("BROWSER_HANDOFF_AGENT_KEY"),
+      publicOrigin: (request) => appOrigin(request),
       authenticateAdmin: async (request) => {
         const auth = await requireAdmin(request);
         // Success also has error?: undefined, so `"error" in auth` does not narrow.

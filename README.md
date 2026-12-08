@@ -10,7 +10,7 @@ Setup:
 
 1. Apply `supabase/sql/browser_handoff.sql` in the Lovable SQL editor.
 2. Create a Browser Use account, add credits, and create an API key.
-3. Set the Lovable Cloud secret `BROWSER_USE_API_KEY`. Do not commit it.
+3. Set the Lovable Cloud secret `BROWSER_USE_API_KEY`. For a credit bot that creates links, also set `BROWSER_HANDOFF_AGENT_KEY` and `APP_URL`. Do not commit them.
 4. Redeploy the `browser-handoff` edge function, then publish the frontend.
 
 Until the key is set, the Complaints tab reports that Browser Use is not configured and no browser is started.

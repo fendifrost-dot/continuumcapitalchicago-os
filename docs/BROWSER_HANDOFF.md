@@ -24,6 +24,75 @@ Optional swap to Browserbase: set `BROWSER_PROVIDER=browserbase`, `BROWSERBASE_A
 
 A browser bills until it is stopped or its timeout hits. Stop it from the panel, from the client page, or from the agent API. The provider timeout is 45 minutes.
 
+## Bot workflow
+
+Credit Guardian and Credit Compass do not file portal complaints. Each client’s Grok bot calls this function directly.
+
+Default: create a **master** link and send that URL to Fendi. He signs into Continuum on his phone (Google is fine), signs into the client’s portal, then taps **I’m signed in, hand over**. Use a **client** link only when Fendi asks to send it to the client.
+
+Secrets in Lovable Project Settings > Secrets. Do not invent values and do not commit them.
+
+| Secret | Required for |
+| --- | --- |
+| `BROWSER_HANDOFF_AGENT_KEY` | The bot. A long random string. `create_link` compares it in constant time and never logs it. |
+| `APP_URL` | The absolute handoff address, for example `https://<published-site>`. Already used by mailing if it is set. Must be `https://continuumcapitalchicago.com`, `https://www.continuumcapitalchicago.com`, or a `https://….lovable.app` host. |
+| `BROWSER_USE_API_KEY` | The cloud browser. Already set if sessions open from the Complaints tab. |
+
+1. `create_link` with `mode: "master"` and `portal: "cfpb"` or `"il_ag"`.
+2. If the response code is `master_requires_authorization`, no standing consent is on file. Tell Fendi, or create `mode: "client"` if he wants the client to sign in.
+3. Send `handoff_url` to Fendi. It contains only the random token, not a client id, name, email, or SSN.
+4. Poll `agent_status` with `session_id` and `Authorization: Bearer <agent_token>` until `ready` is true. That token is the per-session token from `create_link`, not `BROWSER_HANDOFF_AGENT_KEY`.
+5. `connect` for the CDP URL. Drive the portal. `attach` with document ids from the client file when the form needs uploads.
+6. `agent_log` with event `submitted` or `needs_human`.
+7. `agent_stop` so the browser stops billing.
+
+A master link does not start a browser until a signed-in Continuum administrator opens it. A leaked URL alone does nothing. It expires in 45 minutes and starts one browser.
+
+```json
+POST /functions/v1/browser-handoff
+apikey: <project anon key>
+Authorization: Bearer <BROWSER_HANDOFF_AGENT_KEY>
+
+{
+  "action": "create_link",
+  "client_id": "<client uuid>",
+  "mode": "master",
+  "portal": "cfpb",
+  "complaint_ref": "cfpb-2026-12"
+}
+```
+
+```json
+{
+  "ok": true,
+  "handoff_url": "https://<APP_URL>/handoff/<token>",
+  "expires_at": "2026-12-08T16:00:00.000Z",
+  "link_id": "<uuid>",
+  "session_id": "<uuid>",
+  "agent_token": "<session token>",
+  "mode": "master",
+  "portal": "cfpb"
+}
+```
+
+`portal` `il_ag` is the Illinois Attorney General. It is stored as `state_ag`.
+
+No standing authorization:
+
+```json
+{
+  "ok": false,
+  "code": "master_requires_authorization",
+  "error": "No standing authorization is on file. Send a client link, or ask Fendi to upload written authorization."
+}
+```
+
+Wrong or missing bot key is `401` `unauthorized`. If `BROWSER_HANDOFF_AGENT_KEY` is unset, the code is `agent_key_not_configured`. If `APP_URL` is unset, the code is `app_url_not_configured`.
+
+Client mode uses the same request with `"mode": "client"`. The client still sees the disclaimer and must sign before the browser opens.
+
+A copy-paste instruction block for the bot is in [BOT_PLAYBOOK_CFPB_HANDOFF.md](BOT_PLAYBOOK_CFPB_HANDOFF.md).
+
 ## Agent API
 
 `POST /functions/v1/browser-handoff`
@@ -67,6 +136,6 @@ Staff calls use the administrator’s Supabase session instead of the agent toke
 | Id | Opens |
 | --- | --- |
 | `cfpb` | `https://www.consumerfinance.gov/complaint/` |
-| `state_ag` | `https://www.illinoisattorneygeneral.gov/consumers/` |
+| `il_ag` (stored as `state_ag`) | `https://www.illinoisattorneygeneral.gov/consumers/` |
 
 The browser is navigated to that address before the person sees it. Other sites are refused.
