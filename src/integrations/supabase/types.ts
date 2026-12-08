@@ -28,6 +28,7 @@ export type Database = {
           metadata: Json | null
           summary: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -77,6 +78,7 @@ export type Database = {
           id: number
           key: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -88,6 +90,329 @@ export type Database = {
           key?: string
         }
         Relationships: []
+      }
+      browser_handoff_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_kind: string
+          client_id: string
+          created_at: string
+          detail: NonNullable<Json>
+          id: string
+          link_id: string | null
+          session_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_kind: string
+          client_id: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          id?: string
+          link_id?: string | null
+          session_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_kind?: string
+          client_id?: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          id?: string
+          link_id?: string | null
+          session_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "browser_handoff_audit_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_audit_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_audit_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      browser_handoff_authorizations: {
+        Row: {
+          agreement_version: string
+          attested_by: string | null
+          client_id: string
+          created_at: string
+          evidence_document_id: string | null
+          id: string
+          kind: string
+          link_id: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          session_id: string | null
+          signed_at: string
+          signer_ip: string | null
+          signer_name: string
+          user_agent: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agreement_version: string
+          attested_by?: string | null
+          client_id: string
+          created_at?: string
+          evidence_document_id?: string | null
+          id?: string
+          kind: string
+          link_id?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          session_id?: string | null
+          signed_at: string
+          signer_ip?: string | null
+          signer_name: string
+          user_agent?: string | null
+        }
+        Update: {
+          agreement_version?: string
+          attested_by?: string | null
+          client_id?: string
+          created_at?: string
+          evidence_document_id?: string | null
+          id?: string
+          kind?: string
+          link_id?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          session_id?: string | null
+          signed_at?: string
+          signer_ip?: string | null
+          signer_name?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "browser_handoff_authorizations_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_authorizations_evidence_document_id_fkey"
+            columns: ["evidence_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_authorizations_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_authorizations_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      browser_handoff_files: {
+        Row: {
+          content_type: string
+          document_id: string | null
+          id: string
+          remote_name: string
+          session_id: string
+          size_bytes: number
+          uploaded_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type: string
+          document_id?: string | null
+          id?: string
+          remote_name: string
+          session_id: string
+          size_bytes: number
+          uploaded_at?: string
+        }
+        Update: {
+          content_type?: string
+          document_id?: string | null
+          id?: string
+          remote_name?: string
+          session_id?: string
+          size_bytes?: number
+          uploaded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "browser_handoff_files_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_files_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      browser_handoff_links: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          portal: string
+          purpose: string
+          revoked_at: string | null
+          token_hash: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          id?: string
+          portal: string
+          purpose: string
+          revoked_at?: string | null
+          token_hash: string
+          used_at?: string | null
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          portal?: string
+          purpose?: string
+          revoked_at?: string | null
+          token_hash?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "browser_handoff_links_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      browser_handoff_sessions: {
+        Row: {
+          agent_token_hash: string
+          authorization_id: string | null
+          cdp_url: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          handed_over_at: string | null
+          id: string
+          link_id: string
+          live_url: string | null
+          mode: string
+          portal: string
+          provider: string | null
+          provider_session_id: string | null
+          status: string
+          stop_reason: string | null
+          stopped_at: string | null
+          timeout_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_token_hash: string
+          authorization_id?: string | null
+          cdp_url?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          handed_over_at?: string | null
+          id?: string
+          link_id: string
+          live_url?: string | null
+          mode: string
+          portal: string
+          provider?: string | null
+          provider_session_id?: string | null
+          status: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          timeout_at: string
+        }
+        Update: {
+          agent_token_hash?: string
+          authorization_id?: string | null
+          cdp_url?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          handed_over_at?: string | null
+          id?: string
+          link_id?: string
+          live_url?: string | null
+          mode?: string
+          portal?: string
+          provider?: string | null
+          provider_session_id?: string | null
+          status?: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          timeout_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "browser_handoff_sessions_authorization_id_fkey"
+            columns: ["authorization_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_authorizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_sessions_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "browser_handoff_sessions_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "browser_handoff_links"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       calendar_events: {
         Row: {
@@ -102,6 +427,7 @@ export type Database = {
           starts_at: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           all_day?: boolean
           company_id?: string | null
@@ -143,6 +469,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -187,6 +514,7 @@ export type Database = {
           status: Database["public"]["Enums"]["client_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_consultant?: string | null
           created_at?: string
@@ -252,6 +580,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           address_line1?: string | null
           address_line2?: string | null
@@ -320,6 +649,7 @@ export type Database = {
           username_hint: string | null
           vault_reference: string | null
         }
+        ComputedFields: never
         Insert: {
           account_identifier?: string | null
           category?: Database["public"]["Enums"]["credential_category"]
@@ -371,6 +701,7 @@ export type Database = {
           stripe_payment_method_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           stripe_customer_id: string
@@ -406,6 +737,7 @@ export type Database = {
           waiting_on: string
           waiting_on_name: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           id?: string
@@ -451,6 +783,7 @@ export type Database = {
           is_test: boolean
           mailing_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -501,6 +834,7 @@ export type Database = {
           stripe_payment_intent_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           invoice_id?: string | null
           letter_html?: string | null
@@ -571,6 +905,7 @@ export type Database = {
           tracking_number: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           certified_cents: number
           client_id: string
@@ -660,6 +995,7 @@ export type Database = {
           last4: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           client_id: string
@@ -692,6 +1028,7 @@ export type Database = {
           event_type: string
           received_at: string
         }
+        ComputedFields: never
         Insert: {
           event_id: string
           event_type: string
@@ -717,6 +1054,7 @@ export type Database = {
           size_bytes: number | null
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id?: string | null
           company_id?: string | null
@@ -773,6 +1111,7 @@ export type Database = {
           term_months: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_amount?: number | null
           apr?: number | null
@@ -823,6 +1162,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           token: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           client_id?: string | null
@@ -866,6 +1206,7 @@ export type Database = {
           transaction_id: string | null
           unit_price: number
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
@@ -920,6 +1261,7 @@ export type Database = {
           total: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           created_at?: string
@@ -978,6 +1320,7 @@ export type Database = {
           original_amount: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_number?: string | null
           apr?: number | null
@@ -1029,6 +1372,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1071,6 +1415,7 @@ export type Database = {
           payee: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           amount?: number
@@ -1136,6 +1481,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -1170,6 +1516,7 @@ export type Database = {
           occurred_on: string
           payee: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           billable?: boolean
@@ -1220,6 +1567,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1231,228 +1579,6 @@ export type Database = {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
-        }
-        Relationships: []
-      }
-      browser_handoff_links: {
-        Row: {
-          client_id: string
-          created_at: string
-          created_by: string | null
-          expires_at: string
-          id: string
-          portal: string
-          purpose: string
-          revoked_at: string | null
-          token_hash: string
-          used_at: string | null
-        }
-        Insert: {
-          client_id: string
-          created_at?: string
-          created_by?: string | null
-          expires_at: string
-          id?: string
-          portal: string
-          purpose: string
-          revoked_at?: string | null
-          token_hash: string
-          used_at?: string | null
-        }
-        Update: {
-          client_id?: string
-          created_at?: string
-          created_by?: string | null
-          expires_at?: string
-          id?: string
-          portal?: string
-          purpose?: string
-          revoked_at?: string | null
-          token_hash?: string
-          used_at?: string | null
-        }
-        Relationships: []
-      }
-      browser_handoff_authorizations: {
-        Row: {
-          agreement_version: string
-          attested_by: string | null
-          client_id: string
-          created_at: string
-          evidence_document_id: string | null
-          id: string
-          kind: string
-          link_id: string | null
-          revoked_at: string | null
-          revoked_by: string | null
-          session_id: string | null
-          signed_at: string
-          signer_ip: string | null
-          signer_name: string
-          user_agent: string | null
-        }
-        Insert: {
-          agreement_version: string
-          attested_by?: string | null
-          client_id: string
-          created_at?: string
-          evidence_document_id?: string | null
-          id?: string
-          kind: string
-          link_id?: string | null
-          revoked_at?: string | null
-          revoked_by?: string | null
-          session_id?: string | null
-          signed_at: string
-          signer_ip?: string | null
-          signer_name: string
-          user_agent?: string | null
-        }
-        Update: {
-          agreement_version?: string
-          attested_by?: string | null
-          client_id?: string
-          created_at?: string
-          evidence_document_id?: string | null
-          id?: string
-          kind?: string
-          link_id?: string | null
-          revoked_at?: string | null
-          revoked_by?: string | null
-          session_id?: string | null
-          signed_at?: string
-          signer_ip?: string | null
-          signer_name?: string
-          user_agent?: string | null
-        }
-        Relationships: []
-      }
-      browser_handoff_sessions: {
-        Row: {
-          agent_token_hash: string
-          authorization_id: string | null
-          cdp_url: string | null
-          client_id: string
-          created_at: string
-          created_by: string | null
-          handed_over_at: string | null
-          id: string
-          link_id: string
-          live_url: string | null
-          mode: string
-          portal: string
-          provider: string | null
-          provider_session_id: string | null
-          status: string
-          stop_reason: string | null
-          stopped_at: string | null
-          timeout_at: string
-        }
-        Insert: {
-          agent_token_hash: string
-          authorization_id?: string | null
-          cdp_url?: string | null
-          client_id: string
-          created_at?: string
-          created_by?: string | null
-          handed_over_at?: string | null
-          id?: string
-          link_id: string
-          live_url?: string | null
-          mode: string
-          portal: string
-          provider?: string | null
-          provider_session_id?: string | null
-          status: string
-          stop_reason?: string | null
-          stopped_at?: string | null
-          timeout_at: string
-        }
-        Update: {
-          agent_token_hash?: string
-          authorization_id?: string | null
-          cdp_url?: string | null
-          client_id?: string
-          created_at?: string
-          created_by?: string | null
-          handed_over_at?: string | null
-          id?: string
-          link_id?: string
-          live_url?: string | null
-          mode?: string
-          portal?: string
-          provider?: string | null
-          provider_session_id?: string | null
-          status?: string
-          stop_reason?: string | null
-          stopped_at?: string | null
-          timeout_at?: string
-        }
-        Relationships: []
-      }
-      browser_handoff_files: {
-        Row: {
-          content_type: string
-          document_id: string | null
-          id: string
-          remote_name: string
-          session_id: string
-          size_bytes: number
-          uploaded_at: string
-        }
-        Insert: {
-          content_type: string
-          document_id?: string | null
-          id?: string
-          remote_name: string
-          session_id: string
-          size_bytes: number
-          uploaded_at?: string
-        }
-        Update: {
-          content_type?: string
-          document_id?: string | null
-          id?: string
-          remote_name?: string
-          session_id?: string
-          size_bytes?: number
-          uploaded_at?: string
-        }
-        Relationships: []
-      }
-      browser_handoff_audit: {
-        Row: {
-          action: string
-          actor_id: string | null
-          actor_kind: string
-          client_id: string
-          created_at: string
-          detail: Json
-          id: string
-          link_id: string | null
-          session_id: string | null
-        }
-        Insert: {
-          action: string
-          actor_id?: string | null
-          actor_kind: string
-          client_id: string
-          created_at?: string
-          detail?: Json
-          id?: string
-          link_id?: string | null
-          session_id?: string | null
-        }
-        Update: {
-          action?: string
-          actor_id?: string | null
-          actor_kind?: string
-          client_id?: string
-          created_at?: string
-          detail?: Json
-          id?: string
-          link_id?: string | null
-          session_id?: string | null
         }
         Relationships: []
       }
