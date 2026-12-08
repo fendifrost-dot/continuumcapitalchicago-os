@@ -167,9 +167,14 @@ function agentRequest(token: string, body: Record<string, unknown>) {
   });
 }
 
-function httpDeps(service: BrowserHandoffService) {
+const AGENT_KEY = "handoff-bot-test-key";
+const PUBLIC_ORIGIN = "https://continuumcapitalchicago.com";
+
+function httpDeps(service: BrowserHandoffService, agentKey?: string) {
   return {
     service,
+    agentKey,
+    publicOrigin: () => PUBLIC_ORIGIN,
     authenticateAdmin: async (req: Request) => {
       const header = req.headers.get("Authorization") ?? "";
       if (header === `Bearer ${STAFF_JWT}`)
@@ -748,6 +753,7 @@ test("the edge function, SQL, and config keep secrets out of clients", () => {
   assert.equal(sql, migration);
   assert.match(config, /\[functions\.browser-handoff\][\s\S]*verify_jwt = false/);
   assert.match(index, /BROWSER_USE_API_KEY/);
+  assert.match(index, /BROWSER_HANDOFF_AGENT_KEY/);
   assert.equal(index.includes("console.log"), false);
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
   assert.match(
@@ -765,4 +771,187 @@ test("the edge function, SQL, and config keep secrets out of clients", () => {
   ]) {
     assert.match(sql, new RegExp(column));
   }
+});
+
+test("create_link refuses a missing or wrong bot key and does not log it", async () => {
+  const { service, provider } = harness();
+  const body = { action: "create_link", client_id: CLIENT, mode: "client", portal: "cfpb" };
+  const missing = await handleBrowserHandoffRequest(
+    new Request("https://continuum.example/browser-handoff", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${AGENT_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    httpDeps(service),
+  );
+  const missingBody = (await missing.json()) as { code?: string; error?: string };
+  assert.equal(missing.status, 503);
+  assert.equal(missingBody.code, "agent_key_not_configured");
+  assert.match(missingBody.error ?? "", /BROWSER_HANDOFF_AGENT_KEY/);
+  assert.equal((missingBody.error ?? "").includes(AGENT_KEY), false);
+
+  const wrong = await handleBrowserHandoffRequest(
+    new Request("https://continuum.example/browser-handoff", {
+      method: "POST",
+      headers: { Authorization: "Bearer not-the-key", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    httpDeps(service, AGENT_KEY),
+  );
+  assert.equal(wrong.status, 401);
+  assert.equal(provider.creates, 0);
+});
+
+test("a bot master link needs standing authorization and stays closed until an admin opens it", async () => {
+  const { service, provider, store, tokens } = harness();
+  const deps = httpDeps(service, AGENT_KEY);
+  const denied = await handleBrowserHandoffRequest(
+    new Request("https://continuum.example/browser-handoff", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${AGENT_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_link",
+        client_id: CLIENT,
+        mode: "master",
+        portal: "il_ag",
+        complaint_ref: "ssn 123-45-6789 jane@example.com",
+      }),
+    }),
+    deps,
+  );
+  const deniedBody = (await denied.json()) as { code?: string };
+  assert.equal(denied.status, 409);
+  assert.equal(deniedBody.code, "master_requires_authorization");
+  assert.equal(provider.creates, 0);
+
+  const standing = await service.createStandingLink({ clientId: CLIENT, staffId: "staff" });
+  const standingToken = standing.path.split("/").pop() ?? "";
+  await service.sign({
+    token: standingToken,
+    accepted: true,
+    signerName: "Jane Client",
+    ip: "203.0.113.8",
+    userAgent: "phone",
+  });
+
+  const createdResponse = await handleBrowserHandoffRequest(
+    new Request("https://continuum.example/browser-handoff", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${AGENT_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_link",
+        client_id: CLIENT,
+        mode: "master",
+        portal: "il_ag",
+        complaint_ref: "ssn 123-45-6789 jane@example.com",
+      }),
+    }),
+    deps,
+  );
+  const created = (await createdResponse.json()) as {
+    handoff_url: string;
+    expires_at: string;
+    link_id: string;
+    session_id: string;
+    agent_token: string;
+    portal: string;
+    mode: string;
+  };
+  assert.equal(createdResponse.status, 200);
+  assert.equal(created.mode, "master");
+  assert.equal(created.portal, "il_ag");
+  assert.match(created.handoff_url, new RegExp(`^${PUBLIC_ORIGIN}/handoff/`));
+  assert.equal(created.handoff_url.includes(CLIENT), false);
+  assert.equal(provider.creates, 0);
+  const linkToken = created.handoff_url.split("/").pop() ?? "";
+  assert.equal(tokens.includes(linkToken), true);
+
+  const leaked = await handleBrowserHandoffRequest(
+    anonRequest({ action: "resume", token: linkToken }),
+    deps,
+  );
+  assert.equal(leaked.status, 403);
+  assert.equal(provider.creates, 0);
+
+  const opened = await handleBrowserHandoffRequest(
+    staffRequest({ action: "resume", token: linkToken }),
+    deps,
+  );
+  const openedBody = (await opened.json()) as { liveUrl?: string };
+  assert.equal(opened.status, 200);
+  assert.equal(openedBody.liveUrl, "https://live.example/1");
+  assert.equal(provider.creates, 1);
+
+  const again = await handleBrowserHandoffRequest(
+    staffRequest({ action: "resume", token: linkToken }),
+    deps,
+  );
+  const againBody = (await again.json()) as { liveUrl?: string };
+  assert.equal(againBody.liveUrl, "https://live.example/1");
+  assert.equal(provider.creates, 1);
+
+  const audit = JSON.stringify(store.audits.filter((row) => row.action === "agent_link_created"));
+  assert.match(audit, /"actorKind":"agent"/);
+  assert.equal(audit.includes("123-45-6789"), false);
+  assert.equal(audit.includes("jane@example.com"), false);
+  assert.equal(audit.includes(created.agent_token), false);
+});
+
+test("a bot client link is single-use and expires without opening a second browser", async () => {
+  const { service, provider, setNow } = harness();
+  const deps = httpDeps(service, AGENT_KEY);
+  const createdResponse = await handleBrowserHandoffRequest(
+    new Request("https://continuum.example/browser-handoff", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${AGENT_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_link",
+        client_id: CLIENT,
+        mode: "client",
+        portal: "cfpb",
+      }),
+    }),
+    deps,
+  );
+  const created = (await createdResponse.json()) as {
+    handoff_url: string;
+    expires_at: string;
+    link_id: string;
+    session_id: string;
+    agent_token: string;
+  };
+  assert.equal(createdResponse.status, 200);
+  assert.equal(created.handoff_url.includes(CLIENT), false);
+  assert.equal(provider.creates, 0);
+  const linkToken = created.handoff_url.split("/").pop() ?? "";
+
+  const signed = await handleBrowserHandoffRequest(
+    anonRequest({ action: "sign", token: linkToken, accepted: true, signerName: "Jane Client" }),
+    deps,
+  );
+  const signedBody = (await signed.json()) as { liveUrl?: string; cdpUrl?: string };
+  assert.equal(signedBody.liveUrl, "https://live.example/1");
+  assert.equal(signedBody.cdpUrl, undefined);
+  assert.equal(provider.creates, 1);
+
+  const signedAgain = await handleBrowserHandoffRequest(
+    anonRequest({ action: "sign", token: linkToken, accepted: true, signerName: "Jane Client" }),
+    deps,
+  );
+  const signedAgainBody = (await signedAgain.json()) as { resumed?: boolean };
+  assert.equal(signedAgainBody.resumed, true);
+  assert.equal(provider.creates, 1);
+
+  setNow(new Date("2026-12-07T15:46:00.000Z"));
+  const expired = await handleBrowserHandoffRequest(
+    anonRequest({ action: "inspect", token: linkToken }),
+    deps,
+  );
+  const expiredBody = (await expired.json()) as { code?: string };
+  assert.equal(expired.status, 410);
+  assert.equal(expiredBody.code, "expired");
+  assert.equal(created.expires_at < "2026-12-07T15:46:00.000Z", true);
+  assert.equal(created.link_id.length > 0, true);
+  assert.equal(created.session_id.length > 0, true);
+  assert.equal(created.agent_token.length > 20, true);
 });

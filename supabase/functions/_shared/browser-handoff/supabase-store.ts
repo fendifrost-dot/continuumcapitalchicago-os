@@ -310,7 +310,7 @@ function linkFromRow(row: Row): LinkRecord {
     expiresAt: required(row, "expires_at"),
     usedAt: optional(row, "used_at"),
     revokedAt: optional(row, "revoked_at"),
-    createdBy: required(row, "created_by"),
+    createdBy: optional(row, "created_by"),
     createdAt: required(row, "created_at"),
   };
 }
@@ -414,7 +414,7 @@ function sessionFromRow(row: Row): SessionRecord {
     handedOverAt: optional(row, "handed_over_at"),
     stoppedAt: optional(row, "stopped_at"),
     stopReason: optional(row, "stop_reason"),
-    createdBy: required(row, "created_by"),
+    createdBy: optional(row, "created_by"),
     createdAt: required(row, "created_at"),
   };
 }

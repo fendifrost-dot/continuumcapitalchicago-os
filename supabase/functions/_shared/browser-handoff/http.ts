@@ -1,7 +1,8 @@
 import { bearerToken, looksLikeJwt } from "../mail-agent-auth.ts";
+import { authorizeHandoffAgentKey } from "./agent-key.ts";
 import { clientNetwork } from "./rules.ts";
 import type { BrowserHandoffService } from "./service.ts";
-import { HandoffError, isPortalId } from "./types.ts";
+import { HandoffError, isPortalId, parsePortalInput } from "./types.ts";
 
 const STAFF_ACTIONS = new Set([
   "provider_status",
@@ -23,6 +24,10 @@ export type HandoffHttpDeps = {
   authenticateAdmin: (
     req: Request,
   ) => Promise<{ userId: string } | { error: string; status: number }>;
+  /** Raw BROWSER_HANDOFF_AGENT_KEY. Empty means bot create_link is refused. */
+  agentKey?: string;
+  /** Allowlisted published origin. Null when APP_URL is unset. */
+  publicOrigin: (req: Request) => string | null;
 };
 
 export async function handleBrowserHandoffRequest(
@@ -47,6 +52,9 @@ export async function handleBrowserHandoffRequest(
   const bearer = bearerToken(req.headers.get("Authorization"));
 
   try {
+    if (action === "create_link") {
+      return json(await createLinkAction(body, req, deps));
+    }
     if (action === "stop" && bearer && !looksLikeJwt(bearer)) {
       return json(
         await deps.service.stop({
@@ -71,6 +79,38 @@ export async function handleBrowserHandoffRequest(
     }
     return json({ ok: false, error: "The handoff service failed.", code: "internal" }, 500);
   }
+}
+
+async function createLinkAction(
+  body: Record<string, unknown>,
+  req: Request,
+  deps: HandoffHttpDeps,
+) {
+  const gate = await authorizeHandoffAgentKey(req.headers.get("Authorization"), deps.agentKey);
+  if (!gate.ok) throw new HandoffError(gate.status, gate.code, gate.error);
+  const origin = deps.publicOrigin(req);
+  if (!origin) {
+    throw new HandoffError(
+      503,
+      "app_url_not_configured",
+      "Set APP_URL to the published Continuum site so the handoff link has an address.",
+    );
+  }
+  const mode = stringField(body, "mode");
+  if (mode !== "master" && mode !== "client") {
+    throw new HandoffError(400, "bad_mode", "Mode must be master or client.");
+  }
+  const portalRaw = stringField(body, "portal") || "cfpb";
+  return deps.service.createAgentLink({
+    clientId: stringField(body, "client_id") || stringField(body, "clientId"),
+    mode,
+    portal: parsePortalInput(portalRaw),
+    complaintRef:
+      stringField(body, "complaint_ref") ||
+      stringField(body, "complaintRef") ||
+      stringField(body, "purpose"),
+    publicOrigin: origin,
+  });
 }
 
 async function staffAction(

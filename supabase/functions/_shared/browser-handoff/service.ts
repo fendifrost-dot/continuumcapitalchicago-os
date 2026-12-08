@@ -28,6 +28,7 @@ import {
   MIN_BROWSER_REMAINING_MS,
   OPEN_SESSION_STATUSES,
   portalById,
+  publicPortalName,
   type AuthorizationRecord,
   type LinkRecord,
   type PortalId,
@@ -285,6 +286,90 @@ export class BrowserHandoffService {
     };
   }
 
+  /**
+   * Bot-created link. The browser stays off until a person opens the page.
+   * A master link still needs a standing authorization, and the live browser
+   * starts only after a signed-in Continuum administrator opens it.
+   */
+  async createAgentLink(input: {
+    clientId: string;
+    mode: "master" | "client";
+    portal: PortalId;
+    complaintRef: string;
+    publicOrigin: string;
+  }) {
+    const clientId = assertUuid(input.clientId, "Client");
+    await this.assertClient(clientId);
+    if (input.mode !== "master" && input.mode !== "client") {
+      throw new HandoffError(400, "bad_mode", "Mode must be master or client.");
+    }
+    let authorizationId: string | null = null;
+    if (input.mode === "master") {
+      const authorization = await this.deps.store.activeStandingAuthorization(clientId);
+      if (!authorization) {
+        throw new HandoffError(
+          409,
+          "master_requires_authorization",
+          "No standing authorization is on file. Send a client link, or ask Fendi to upload written authorization.",
+        );
+      }
+      authorizationId = authorization.id;
+    }
+    await this.assertNoActiveSession(clientId);
+    const now = this.deps.clock();
+    const expiresAt = new Date(now.getTime() + LINK_TTL_MS).toISOString();
+    const token = this.deps.newToken();
+    const agentToken = this.deps.newToken();
+    const purpose = input.mode === "master" ? "master" : "client_login";
+    const link = await this.blankLink({
+      clientId,
+      purpose,
+      portal: input.portal,
+      token,
+      expiresAt,
+      staffId: null,
+      now,
+    });
+    const session = await this.blankSession({
+      clientId,
+      linkId: link.id,
+      mode: input.mode,
+      portal: input.portal,
+      agentToken,
+      timeoutAt: expiresAt,
+      staffId: null,
+      now,
+      status: "awaiting_consent",
+    });
+    session.authorizationId = authorizationId;
+    await this.deps.store.insertLink(link);
+    await this.deps.store.insertSession(session);
+    const complaintRef = input.complaintRef.trim().slice(0, 200);
+    await this.audit({
+      session,
+      link,
+      actorKind: "agent",
+      actorId: null,
+      action: "agent_link_created",
+      detail: {
+        mode: input.mode,
+        portal: input.portal,
+        ...(complaintRef ? { complaint_ref: complaintRef } : {}),
+      },
+    });
+    const origin = input.publicOrigin.replace(/\/$/, "");
+    return {
+      ok: true as const,
+      handoff_url: `${origin}/handoff/${token}`,
+      expires_at: expiresAt,
+      link_id: link.id,
+      session_id: session.id,
+      agent_token: agentToken,
+      mode: input.mode,
+      portal: publicPortalName(input.portal),
+    };
+  }
+
   async inspect(token: string) {
     const link = await this.requireLink(token);
     this.assertLinkCurrent(link);
@@ -387,6 +472,14 @@ export class BrowserHandoffService {
     await this.expireIfNeeded(session);
     const fresh = await this.requireSession(session.id);
     if (
+      link.purpose === "master" &&
+      input.staffId &&
+      fresh.status === "awaiting_consent" &&
+      !fresh.liveUrl
+    ) {
+      return this.openDeferredMaster(link, fresh, input.staffId);
+    }
+    if (
       !fresh.liveUrl ||
       !OPEN_SESSION_STATUSES.includes(fresh.status) ||
       fresh.status === "awaiting_consent"
@@ -408,6 +501,83 @@ export class BrowserHandoffService {
       liveUrl: fresh.liveUrl,
       expiresAt: fresh.timeoutAt,
       portalLabel: portalById(fresh.portal).label,
+    };
+  }
+
+  private async openDeferredMaster(link: LinkRecord, session: SessionRecord, staffId: string) {
+    const authorization = await this.deps.store.activeStandingAuthorization(session.clientId);
+    if (!authorization) {
+      throw new HandoffError(
+        409,
+        "master_requires_authorization",
+        "No standing authorization is on file. Send a client link, or ask Fendi to upload written authorization.",
+      );
+    }
+    const remaining = new Date(link.expiresAt).getTime() - this.deps.clock().getTime();
+    if (remaining < MIN_BROWSER_REMAINING_MS) {
+      throw new HandoffError(410, "expired", "This link is about to expire. Ask for a new one.");
+    }
+    this.requireProvider();
+    const now = this.deps.clock().toISOString();
+    const claimed = await this.deps.store.claimLink(link.id, now);
+    if (!claimed) {
+      const again = await this.deps.store.findSession(session.id);
+      if (again?.liveUrl) {
+        return {
+          ok: true as const,
+          purpose: link.purpose,
+          status: again.status,
+          sessionId: again.id,
+          liveUrl: again.liveUrl,
+          expiresAt: again.timeoutAt,
+          portalLabel: portalById(again.portal).label,
+        };
+      }
+      throw new HandoffError(
+        409,
+        "link_busy",
+        "This link is already being opened. Refresh in a moment.",
+      );
+    }
+    let providerSessionId = "";
+    let liveUrl = "";
+    try {
+      const browser = await this.startBrowser(session, link.expiresAt);
+      providerSessionId = browser.providerSessionId;
+      liveUrl = browser.liveUrl;
+      await this.deps.store.updateSession(session.id, {
+        status: "awaiting_login",
+        provider: this.deps.provider.id,
+        providerSessionId,
+        liveUrl,
+        cdpUrl: browser.cdpUrl,
+        authorizationId: authorization.id,
+        timeoutAt: link.expiresAt,
+      });
+      session.providerSessionId = providerSessionId;
+      session.cdpUrl = browser.cdpUrl;
+    } catch (error) {
+      await this.deps.store.releaseLink(link.id);
+      if (providerSessionId) await this.safeStop(providerSessionId);
+      throw error;
+    }
+    await this.openPortal(session, link);
+    await this.audit({
+      session,
+      link,
+      actorKind: "staff",
+      actorId: staffId,
+      action: "master_browser_opened",
+      detail: { portal: session.portal, authorizationId: authorization.id },
+    });
+    return {
+      ok: true as const,
+      purpose: link.purpose,
+      status: "awaiting_login" as const,
+      sessionId: session.id,
+      liveUrl,
+      expiresAt: link.expiresAt,
+      portalLabel: portalById(session.portal).label,
     };
   }
 
@@ -975,7 +1145,7 @@ export class BrowserHandoffService {
     portal: PortalId;
     token: string;
     expiresAt: string;
-    staffId: string;
+    staffId: string | null;
     now: Date;
   }): Promise<LinkRecord> {
     return {
@@ -999,7 +1169,7 @@ export class BrowserHandoffService {
     portal: PortalId;
     agentToken: string;
     timeoutAt: string;
-    staffId: string;
+    staffId: string | null;
     now: Date;
     status: SessionStatus;
   }): Promise<SessionRecord> {
